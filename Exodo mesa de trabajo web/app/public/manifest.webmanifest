@@ -1,0 +1,14 @@
+{
+  "name": "Exodo mesa de trabajos",
+  "short_name": "Exodo Mesa",
+  "description": "Mesa de trabajo DTF personal: pliegos y herramientas de imagen",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "lang": "es",
+  "scope": "/",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

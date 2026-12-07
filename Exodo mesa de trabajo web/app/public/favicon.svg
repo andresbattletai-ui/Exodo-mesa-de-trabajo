@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#111"/>
+  <rect x="14" y="16" width="36" height="32" rx="4" fill="none" stroke="#D7FF3F" stroke-width="2.5"/>
+  <path d="M20 40l7-9 6 6 5-7 6 10" fill="none" stroke="#D7FF3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="24" r="2.5" fill="#D7FF3F"/>
+  <text x="32" y="57" font-family="Arial Black,Arial,sans-serif" font-size="8" font-weight="900" fill="#D7FF3F" text-anchor="middle" letter-spacing="1">EXODO</text>
+</svg>
