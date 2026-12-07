@@ -37,7 +37,8 @@ export default function Bot() {
     const r = reply(value)
     setMsgs((m) => [...m, { role: 'user', text: value }, { role: 'bot', text: r.text }])
     setInput('')
-    if (r.to) setTimeout(() => nav(r.to), 450)
+    const dest = r.to
+    if (dest) setTimeout(() => nav(dest), 450)
   }
 
   return (
