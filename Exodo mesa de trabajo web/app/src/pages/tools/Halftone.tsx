@@ -163,8 +163,8 @@ export default function Halftone() {
   }
 
   function save() {
-    if (!out) return
-    addDesign({ name: `${name}-semitono`, dataUrl: out, kind: 'image', source: 'Semitono' })
+    if (!out || !img) return
+    addDesign({ name: `${name}-semitono`, dataUrl: out, width: img.naturalWidth, height: img.naturalHeight, dpi: 300 })
     alert('Guardado en Mis diseños (local).')
   }
   function resetDefaults() {
@@ -173,11 +173,14 @@ export default function Halftone() {
 
   return (
     <ToolShell
+      eyebrow="HERRAMIENTA · DTF"
       title="Semitono DTF"
-      subtitle="Convertí tu imagen en tramas de semitono para DTF/serigrafía. Exportá en PNG (con o sin fondo)."
-      badges={[{ label: 'DTF', tone: 'accent' }, { label: 'PNG transparente' }]}
-      status={img ? `Tamaño: ${img.naturalWidth}×${img.naturalHeight}px · ${bgMode === 'transparent' ? 'Fondo transparente' : 'Con fondo'}` : 'Subí una imagen para empezar'}
+      description="Convertí tu imagen en tramas de semitono para DTF/serigrafía. Exportá en PNG (con o sin fondo)."
+      badges={['DTF', 'PNG transparente']}
     >
+      <div className="notice" style={{marginBottom:16}}>
+        {img ? `Tamaño: ${img.naturalWidth}×${img.naturalHeight}px · ${bgMode === 'transparent' ? 'Fondo transparente' : 'Con fondo'}` : 'Subí una imagen para empezar'}
+      </div>
       <div className="tool-layout">
         <div className="panel">
           <h3>1. Imagen</h3>
