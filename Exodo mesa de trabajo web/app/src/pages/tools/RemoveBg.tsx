@@ -300,7 +300,7 @@ export default function RemoveBg() {
     setStatus((mode==='erase' ? 'Área borrada. ' : 'Área restaurada. ') + `Pixeles afectados: ${changed}.`)
   }
 
-  function autoRemoveSolidBg(kind: 'white'|'black'|'auto') {
+  function autoRemoveSolidBg(kind: 'white'|'black'|'auto', mode: 'global'|'connected' = 'global') {
     if (!ensureCanvasFromOriginal()) return
     const orig = originalRef.current
     if (!orig) return
@@ -311,7 +311,6 @@ export default function RemoveBg() {
     let r=255,g=255,b=255
     if (kind==='black') { r=0; g=0; b=0 }
     if (kind==='auto') {
-      // average border color
       let rs=0,gs=0,bs=0,n=0
       const sample=(i:number)=>{ rs+=od[i]; gs+=od[i+1]; bs+=od[i+2]; n++ }
       for(let x=0;x<w;x++){ sample((0*w+x)*4); sample(((h-1)*w+x)*4) }
@@ -319,41 +318,62 @@ export default function RemoveBg() {
       r=Math.round(rs/n); g=Math.round(gs/n); b=Math.round(bs/n)
     }
     setPickColor(rgbToHex(r,g,b))
-    // run border removal then global by that color
-    // use current tolerance
-    // border
-    setStatus(kind==='auto' ? `Fondo detectado ${rgbToHex(r,g,b)}. Quitando...` : `Quitando fondo ${kind === 'white' ? 'blanco' : 'negro'}...`)
-    // perform on next tick-like via direct calls by setting pick then executing logic inline
-    // inline global erase using detected color
     const c = canvasRef.current; if (!c) return
     const ctx=c.getContext('2d',{willReadFrequently:true})!
     const img=ctx.getImageData(0,0,w,h); const d=img.data
     const tol = magicTol * 2.55
-    // border-connected removal against detected/corner
-    const seen=new Uint8Array(w*h)
-    const qx:number[]=[]; const qy:number[]=[]; const qr:number[]=[]; const qg:number[]=[]; const qb:number[]=[]
-    const enqueue=(x:number,y:number,rr:number,gg:number,bb:number)=>{ if(x<0||y<0||x>=w||y>=h) return; const k=y*w+x; if(seen[k]) return; seen[k]=1; qx.push(x); qy.push(y); qr.push(rr); qg.push(gg); qb.push(bb) }
-    for(let x=0;x<w;x++){ let i=(0*w+x)*4; enqueue(x,0,od[i],od[i+1],od[i+2]); i=((h-1)*w+x)*4; enqueue(x,h-1,od[i],od[i+1],od[i+2]) }
-    for(let y=0;y<h;y++){ let i=(y*w+0)*4; enqueue(0,y,od[i],od[i+1],od[i+2]); i=(y*w+(w-1))*4; enqueue(w-1,y,od[i],od[i+1],od[i+2]) }
     let changed=0
-    for(let head=0; head<qx.length; head++){
-      const x=qx[head], y=qy[head], rr=qr[head], gg=qg[head], bb=qb[head]
-      const i=(y*w+x)*4
-      const distLocal = colorDist(od[i],od[i+1],od[i+2], rr,gg,bb)
-      const distTarget = colorDist(od[i],od[i+1],od[i+2], r,g,b)
-      if (distLocal <= tol || distTarget <= tol) {
-        if (d[i+3]!==0) changed++
-        d[i+3]=0
-        enqueue(x+1,y,od[i],od[i+1],od[i+2]); enqueue(x-1,y,od[i],od[i+1],od[i+2]); enqueue(x,y+1,od[i],od[i+1],od[i+2]); enqueue(x,y-1,od[i],od[i+1],od[i+2])
+
+    if (mode === 'connected') {
+      const seen=new Uint8Array(w*h)
+      const qx:number[]=[]; const qy:number[]=[]; const qr:number[]=[]; const qg:number[]=[]; const qb:number[]=[]
+      const enqueue=(x:number,y:number,rr:number,gg:number,bb:number)=>{ if(x<0||y<0||x>=w||y>=h) return; const k=y*w+x; if(seen[k]) return; seen[k]=1; qx.push(x); qy.push(y); qr.push(rr); qg.push(gg); qb.push(bb) }
+      for(let x=0;x<w;x++){ let i=(0*w+x)*4; enqueue(x,0,od[i],od[i+1],od[i+2]); i=((h-1)*w+x)*4; enqueue(x,h-1,od[i],od[i+1],od[i+2]) }
+      for(let y=0;y<h;y++){ let i=(y*w+0)*4; enqueue(0,y,od[i],od[i+1],od[i+2]); i=(y*w+(w-1))*4; enqueue(w-1,y,od[i],od[i+1],od[i+2]) }
+      for(let head=0; head<qx.length; head++){
+        const x=qx[head], y=qy[head], rr=qr[head], gg=qg[head], bb=qb[head]
+        const i=(y*w+x)*4
+        const distLocal = colorDist(od[i],od[i+1],od[i+2], rr,gg,bb)
+        const distTarget = colorDist(od[i],od[i+1],od[i+2], r,g,b)
+        if (distLocal <= tol || distTarget <= tol) {
+          if (d[i+3]!==0) changed++
+          d[i+3]=0
+          enqueue(x+1,y,od[i],od[i+1],od[i+2]); enqueue(x-1,y,od[i],od[i+1],od[i+2]); enqueue(x,y+1,od[i],od[i+1],od[i+2]); enqueue(x,y-1,od[i],od[i+1],od[i+2])
+        }
+      }
+    } else {
+      // GLOBAL: remove every pixel close to target bg color (best for solid white/black backgrounds)
+      for(let i=0;i<d.length;i+=4){
+        const dist = colorDist(od[i],od[i+1],od[i+2], r,g,b)
+        if (dist <= tol && d[i+3] !== 0) { d[i+3]=0; changed++ }
+      }
+      // second pass: remove near-white/near-black remnants by luminance when target is pure white/black
+      if (kind === 'white' || (kind==='auto' && r>230 && g>230 && b>230)) {
+        const lumTol = Math.max(tol, 35)
+        for(let i=0;i<d.length;i+=4){
+          if (d[i+3]===0) continue
+          const lum = (od[i]+od[i+1]+od[i+2])/3
+          const maxC = Math.max(od[i],od[i+1],od[i+2])
+          const minC = Math.min(od[i],od[i+1],od[i+2])
+          const neutral = (maxC-minC) < 35
+          if (neutral && lum >= 255 - lumTol) { d[i+3]=0; changed++ }
+        }
+      }
+      if (kind === 'black' || (kind==='auto' && r<30 && g<30 && b<30)) {
+        const lumTol = Math.max(tol, 35)
+        for(let i=0;i<d.length;i+=4){
+          if (d[i+3]===0) continue
+          const lum = (od[i]+od[i+1]+od[i+2])/3
+          const maxC = Math.max(od[i],od[i+1],od[i+2])
+          const minC = Math.min(od[i],od[i+1],od[i+2])
+          const neutral = (maxC-minC) < 35
+          if (neutral && lum <= lumTol) { d[i+3]=0; changed++ }
+        }
       }
     }
-    // also global pass for same solid background remnants
-    for(let i=0;i<d.length;i+=4){
-      const dist = colorDist(od[i],od[i+1],od[i+2], r,g,b)
-      if (dist <= tol && d[i+3] !== 0) { d[i+3]=0; changed++ }
-    }
+
     ctx.putImageData(img,0,0); syncMask(); pushHistory()
-    setStatus(`Fondo ${kind==='auto' ? 'detectado' : kind==='white'?'blanco':'negro'} eliminado (${changed} px). Si queda algo, subí tolerancia o usá borrado mágico.`)
+    setStatus(`Fondo ${kind==='auto' ? `detectado (${rgbToHex(r,g,b)})` : kind==='white'?'blanco':'negro'} eliminado en modo ${mode==='global'?'GLOBAL':'conectado'} (${changed} px). Si borró de más, usá Deshacer y baja tolerancia o usa modo conectado.`)
   }
 
   function eraseGlobalColor() {
@@ -545,40 +565,33 @@ export default function RemoveBg() {
     <ToolShell
       eyebrow="HERRAMIENTA IA · DESBLOQUEADA"
       title="Quitar fondo"
-      description="Eliminá el fondo y exportá PNG transparente. Combiná IA + limpieza por bordes + borrado mágico + borrado global por color para dejarlo perfecto."
-      badges={["Modo A local","IA en navegador","PNG transparente"]}
+      description="Eliminá el fondo y exportá PNG transparente. Para fondos blancos o negros usá el modo TOTAL (el más preciso). Para fondos complejos, usá IA + limpieza."
+      badges={["Fondo blanco/negro TOTAL","IA local","PNG transparente"]}
     >
       <div className="tool-layout">
         <div className="panel">
-          <h3>1. Imagen y recorte IA</h3>
+          <h3>1. Imagen</h3>
           <div className="field">
             <label>Imagen original</label>
             <input type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} />
           </div>
-          <div className="field">
-            <label>Modelo IA</label>
-            <select value={model} onChange={(e) => setModel(e.target.value as Model)}>
-              <option value="isnet">IS-Net (mejor calidad, recomendado)</option>
-              <option value="isnet_fp16">IS-Net FP16 (más rápido)</option>
-              <option value="isnet_quint8">IS-Net liviano (PCs lentas)</option>
-            </select>
-          </div>
           <div className="row">
-            <button className="btn" onClick={process} disabled={!can}>{busy ? 'Procesando…' : 'Quitar fondo (IA)'}</button>
             <button className="btn secondary" disabled={!hasResult} onClick={download}>Descargar PNG</button>
-          </div>
-          <div className="row" style={{ marginTop: 10 }}>
             <button className="btn ghost" disabled={!hasResult} onClick={save}>Guardar en Mis diseños</button>
           </div>
 
           <div className="divider" />
           <h3>2. Quitar fondo blanco/negro (rápido)</h3>
           <div className="row" style={{marginBottom:10}}>
-            <button className="btn secondary" disabled={!src} onClick={()=>autoRemoveSolidBg('white')}>Quitar fondo blanco</button>
-            <button className="btn secondary" disabled={!src} onClick={()=>autoRemoveSolidBg('black')}>Quitar fondo negro</button>
-            <button className="btn ghost" disabled={!src} onClick={()=>autoRemoveSolidBg('auto')}>Auto (detectar)</button>
+            <button className="btn" disabled={!src} onClick={()=>autoRemoveSolidBg('white','global')}>Fondo blanco (TOTAL)</button>
+            <button className="btn secondary" disabled={!src} onClick={()=>autoRemoveSolidBg('black','global')}>Fondo negro (TOTAL)</button>
           </div>
-          <div className="notice" style={{marginBottom:12}}>Para la mayoría de tus archivos (fondo blanco o negro): elegí el botón correspondiente. Si queda algo, subí tolerancia y repetí.</div>
+          <div className="row" style={{marginBottom:10}}>
+            <button className="btn ghost" disabled={!src} onClick={()=>autoRemoveSolidBg('white','connected')}>Blanco (solo conectado)</button>
+            <button className="btn ghost" disabled={!src} onClick={()=>autoRemoveSolidBg('black','connected')}>Negro (solo conectado)</button>
+            <button className="btn ghost" disabled={!src} onClick={()=>autoRemoveSolidBg('auto','global')}>Auto</button>
+          </div>
+          <div className="notice" style={{marginBottom:12}}>Para archivos con fondo blanco/negro: usá <b>TOTAL</b>. Si el diseño tiene blanco/negro adentro que no querés borrar, usá <b>solo conectado</b> o baja tolerancia.</div>
 
           <div className="divider" />
           <h3>3. Limpieza fina (si queda algo)</h3>
@@ -628,7 +641,19 @@ export default function RemoveBg() {
           </div>
 
           <div className="divider" />
-          <h3>5. Bordes y vista</h3>
+          <h3>5. IA (solo para fondos complejos)</h3>
+          <div className="field">
+            <label>Modelo IA</label>
+            <select value={model} onChange={(e) => setModel(e.target.value as Model)}>
+              <option value="isnet">IS-Net (mejor calidad)</option>
+              <option value="isnet_fp16">IS-Net FP16 (más rápido)</option>
+              <option value="isnet_quint8">IS-Net liviano</option>
+            </select>
+          </div>
+          <div className="row" style={{marginBottom:10}}>
+            <button className="btn secondary" onClick={process} disabled={!can}>{busy ? 'Procesando…' : 'Quitar fondo con IA'}</button>
+            <button className="btn ghost" disabled={!hasResult || !cutoutRef.current} onClick={()=>{ void renderRefined(true); setStatus('Bordes recalculados desde IA (reinicia retoques manuales).') }}>Recalcular bordes IA</button>
+          </div>
           <div className="field">
             <label>Quitar fondo residual (alpha): {cutoff}</label>
             <input type="range" min={0} max={140} value={cutoff} onChange={(e) => setCutoff(Number(e.target.value))} />
@@ -640,9 +665,6 @@ export default function RemoveBg() {
           <div className="field">
             <label>Quitar halo: {dehalo}%</label>
             <input type="range" min={0} max={100} value={dehalo} onChange={(e) => setDehalo(Number(e.target.value))} />
-          </div>
-          <div className="row" style={{marginBottom:10}}>
-            <button className="btn ghost" disabled={!hasResult || !cutoutRef.current} onClick={()=>{ void renderRefined(true); setStatus('Bordes recalculados desde IA (reinicia retoques manuales).') }}>Recalcular bordes IA</button>
           </div>
 
           <div className="row" style={{marginBottom:10}}>
