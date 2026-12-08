@@ -35,6 +35,8 @@ export default function Halftone() {
   const [ink, setInk] = useState('#111111')
   const [transparentBg, setTransparentBg] = useState(true)
   const [bgColor, setBgColor] = useState('#ffffff')
+  const [hardEdges, setHardEdges] = useState(true)
+  const [alphaThreshold, setAlphaThreshold] = useState(128)
   const [out, setOut] = useState<string | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -142,7 +144,7 @@ export default function Halftone() {
     setBlackPoint(lo); setWhitePoint(hi); setGamma(1.0)
   }
 
-  useEffect(() => { if (img) render() }, [img, shape, frequency, angle, dpi, blackPoint, whitePoint, gamma, invert, colorMode, ink, transparentBg, bgColor]) // eslint-disable-line
+  useEffect(() => { if (img) render() }, [img, shape, frequency, angle, dpi, blackPoint, whitePoint, gamma, invert, colorMode, ink, transparentBg, bgColor, hardEdges, alphaThreshold]) // eslint-disable-line
 
   function lum(r: number, g: number, b: number) { return 0.2126 * r + 0.7152 * g + 0.0722 * b }
   function applyLevels(v: number) {
@@ -224,12 +226,38 @@ export default function Halftone() {
         const radius = maxR * Math.sqrt(Math.max(0, Math.min(1, amount)))
         if (radius <= 0.15) continue
 
+        const srcAlpha = a >= 10 ? 1 : 0
         if (colorMode === 'color-mask') {
-          drawShape(px, py, radius, `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`, a / 255)
+          drawShape(px, py, radius, `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`, srcAlpha)
         } else {
-          drawShape(px, py, radius, ink, Math.max(0.15, a / 255))
+          drawShape(px, py, radius, ink, srcAlpha)
         }
       }
+    }
+
+    // Post-proceso DTF: bordes duros / sin semitransparencias
+    if (hardEdges) {
+      const id = ctx.getImageData(0, 0, w, h)
+      const dd = id.data
+      const th = Math.max(1, Math.min(255, alphaThreshold))
+      for (let i = 0; i < dd.length; i += 4) {
+        const a = dd[i + 3]
+        if (a < th) {
+          dd[i + 3] = 0
+        } else {
+          dd[i + 3] = 255
+        }
+      }
+      // segunda pasada: elimina pixeles aislados semitransparentes convertidos en borde sucio (ya binarizado)
+      ctx.putImageData(id, 0, 0)
+    } else {
+      // incluso en modo suave, evitar transparencias casi invisibles
+      const id = ctx.getImageData(0, 0, w, h)
+      const dd = id.data
+      for (let i = 0; i < dd.length; i += 4) {
+        if (dd[i + 3] < 5) dd[i + 3] = 0
+      }
+      ctx.putImageData(id, 0, 0)
     }
 
     setOut(outC.toDataURL('image/png'))
@@ -392,6 +420,19 @@ export default function Halftone() {
               Fondo transparente (PNG sin fondo)
             </label>
           </div>
+          <div className="row" style={{ marginBottom: 12 }}>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="checkbox" checked={hardEdges} onChange={(e) => setHardEdges(e.target.checked)} />
+              Modo DTF profesional (sin semitransparencias)
+            </label>
+          </div>
+          {hardEdges && (
+            <div className="field">
+              <label>Umbral de transparencia: {alphaThreshold}</label>
+              <input type="range" min={1} max={200} value={alphaThreshold} onChange={(e) => setAlphaThreshold(+e.target.value)} />
+              <div className="hint">Convierte bordes suaves en sólido/transparente. Recomendado para DTF: 100–140 (sin semitransparencias).</div>
+            </div>
+          )}
           {!transparentBg && (
             <div className="field">
               <label>Color de fondo (vista previa)</label>
@@ -408,7 +449,8 @@ export default function Halftone() {
             <button className="btn secondary" disabled={!out} onClick={save}>Guardar</button>
           </div>
           <div className="notice" style={{ marginTop: 14 }}>
-            <b>Resultado esperado:</b> las zonas oscuras desaparecen (se ve la tela) y el diseño queda en puntos. Si se ve al revés, marca <b>Invertir tonos</b>.
+            <b>Resultado esperado:</b> las zonas oscuras desaparecen (se ve la tela) y el diseño queda en puntos. Si se ve al revés, marca <b>Invertir tonos</b>.<br />
+            <b>DTF profesional:</b> deja activado “Modo DTF profesional” para exportar sin semitransparencias (evita halos/suciedad en impresión). Si los puntos quedan muy gruesos, baja el umbral; si quedan sucios, súbelo.
           </div>
         </div>
 
