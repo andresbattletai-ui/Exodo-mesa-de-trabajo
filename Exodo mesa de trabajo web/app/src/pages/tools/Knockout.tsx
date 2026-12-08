@@ -54,7 +54,7 @@ export default function Knockout() {
         <div className="panel">
           <h3>Ajustes</h3>
           <div className="field"><label>Imagen</label><input type="file" accept="image/*" onChange={e=>onFile(e.target.files?.[0])} /></div>
-          <div className="field"><label>Color a quitar</label><div className="row"><input type="color" value={key} onChange={e=>setKey(e.target.value)} style={{width:60,height:42,padding:4}} /><input value={key} onChange={e=>setKey(e.target.value)} style={{flex:1}} /></div></div>
+          <div className="field"><label>Color a quitar</label><div className="row"><input type="color" value={key} onChange={e=>setKey(e.target.value)} style={{width:60,height:42,padding:4}} /><input value={key} onChange={e=>setKey(e.target.value)} style={{flex:1}} /></div><div className="hint">Tip: usá blanco para fondos blancos, o elegí el color exacto.</div></div>
           <div className="field"><label>Tolerancia: {tol}</label><input type="range" min={0} max={100} value={tol} onChange={e=>setTol(+e.target.value)} /></div>
           <div className="field"><label>Suavizado de borde: {soft}</label><input type="range" min={0} max={60} value={soft} onChange={e=>setSoft(+e.target.value)} /></div>
           <div className="row">

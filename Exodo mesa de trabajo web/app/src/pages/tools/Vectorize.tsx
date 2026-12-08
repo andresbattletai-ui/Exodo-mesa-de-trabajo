@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileToImage } from '../../lib/image'
 
-function traceBitmap(img: HTMLImageElement, threshold: number, simplify: number) {
+function traceBitmap(img: HTMLImageElement, threshold: number, simplify: number, invert: boolean) {
   const w = img.naturalWidth, h = img.naturalHeight
   const c = document.createElement('canvas')
   c.width = w; c.height = h
   const ctx = c.getContext('2d')!
   ctx.drawImage(img, 0, 0)
   const { data } = ctx.getImageData(0,0,w,h)
-  // simple binary mask then box-merge into rect paths (fast, dependency-free MVP)
   const on = (x:number,y:number)=> {
     if (x<0||y<0||x>=w||y>=h) return false
     const i=(y*w+x)*4; const lum = (data[i]*0.299 + data[i+1]*0.587 + data[i+2]*0.114)
     const a = data[i+3]
-    return a>20 && lum < threshold
+    if (a < 20) return false
+    return invert ? lum > threshold : lum < threshold
   }
   const visited = new Uint8Array(w*h)
   const rects: {x:number;y:number;rw:number;rh:number}[] = []
@@ -22,7 +22,6 @@ function traceBitmap(img: HTMLImageElement, threshold: number, simplify: number)
     for (let x=0;x<w;x+=step){
       const idx = y*w+x
       if (visited[idx] || !on(x,y)) continue
-      // grow rect
       let rw = step; while (x+rw < w && on(x+rw,y) && !visited[y*w+x+rw]) rw+=step
       let rh = step; let ok=true
       while (y+rh < h && ok) {
@@ -33,7 +32,6 @@ function traceBitmap(img: HTMLImageElement, threshold: number, simplify: number)
       rects.push({x,y,rw,rh})
     }
   }
-  // merge adjacent horizontal rects crudely
   const merged: typeof rects = []
   for (const r of rects) {
     const last = merged[merged.length-1]
@@ -41,7 +39,9 @@ function traceBitmap(img: HTMLImageElement, threshold: number, simplify: number)
     else merged.push({...r})
   }
   const path = merged.map(r=>`M${r.x} ${r.y}h${r.rw}v${r.rh}h-${r.rw}z`).join(' ')
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path fill="#111" d="${path}"/></svg>`, count: merged.length, w, h }
+  const fill = invert ? '#ffffff' : '#111111'
+  const bg = invert ? '<rect width="100%" height="100%" fill="#111"/>' : ''
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${bg}<path fill="${fill}" d="${path}"/></svg>`, count: merged.length, w, h }
 }
 
 export default function Vectorize() {
@@ -49,16 +49,17 @@ export default function Vectorize() {
   const [name, setName] = useState('diseno')
   const [threshold, setThreshold] = useState(160)
   const [simplify, setSimplify] = useState(2)
+  const [invert, setInvert] = useState(false)
   const [svg, setSvg] = useState<string>('')
   const [count, setCount] = useState(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   async function onFile(file?: File){ if(!file) return; const r = await fileToImage(file); setImg(r.img); setName(file.name.replace(/\.[^.]+$/,'')||'diseno') }
-  useEffect(()=>{ if(img) render() }, [img, threshold, simplify]) // eslint-disable-line
+  useEffect(()=>{ if(img) render() }, [img, threshold, simplify, invert]) // eslint-disable-line
 
   function render(){
     if(!img) return
-    const r = traceBitmap(img, threshold, simplify)
+    const r = traceBitmap(img, threshold, simplify, invert)
     setSvg(r.svg); setCount(r.count)
     const c = canvasRef.current!
     c.width = r.w; c.height = r.h
@@ -92,6 +93,9 @@ export default function Vectorize() {
           <div className="field"><label>Imagen</label><input type="file" accept="image/*" onChange={e=>onFile(e.target.files?.[0])} /></div>
           <div className="field"><label>Umbral (oscuridad): {threshold}</label><input type="range" min={20} max={240} value={threshold} onChange={e=>setThreshold(+e.target.value)} /></div>
           <div className="field"><label>Simplificación: {simplify}px</label><input type="range" min={1} max={8} value={simplify} onChange={e=>setSimplify(+e.target.value)} /></div>
+          <div className="field row">
+            <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={invert} onChange={e=>setInvert(e.target.checked)} /> Invertir (objeto claro / fondo oscuro)</label>
+          </div>
           <div className="row">
             <button className="btn secondary" disabled={!svg} onClick={download}>Descargar SVG</button>
           </div>

@@ -94,6 +94,8 @@ export default function Mesa() {
   const [mesaName, setMesaName] = useState('Mi pliego')
   const [cloudMesas, setCloudMesas] = useState<MesaDoc[]>([])
   const [status, setStatus] = useState('')
+  const [transparentExport, setTransparentExport] = useState(true)
+  const [exporting, setExporting] = useState(false)
   const stageRef = useRef<Konva.Stage>(null)
 
   const W = cmToPx(rollCm, dpi)
@@ -139,6 +141,15 @@ export default function Mesa() {
     if (!selected) return
     const copy = { ...selected, id: crypto.randomUUID(), name: selected.name + ' copia', x: selected.x + cmToPx(0.5, dpi), y: selected.y + cmToPx(0.5, dpi) }
     setItems((p) => [...p, copy]); setSelectedId(copy.id)
+  }
+  function duplicateMany(n: number) {
+    if (!selected) return
+    const copies: Item[] = []
+    for (let i = 1; i <= n; i++) {
+      copies.push({ ...selected, id: crypto.randomUUID(), name: `${selected.name} copia ${i}`, x: selected.x + cmToPx(0.5*i, dpi), y: selected.y + cmToPx(0.5*i, dpi) })
+    }
+    setItems((p) => [...p, ...copies])
+    if (copies[0]) setSelectedId(copies[copies.length-1].id)
   }
   function bringForward() {
     if (!selectedId) return
@@ -199,15 +210,23 @@ export default function Mesa() {
     const stage = stageRef.current
     if (!stage) return
     const prev = selectedId
+    setExporting(true)
     setSelectedId(null)
     setStatus('Exportando PNG...')
+    // wait a frame so selection/grid can hide
     setTimeout(() => {
-      // stage is rendered at displayScale; export full resolution
-      const uri = stage.toDataURL({ pixelRatio: 1 / displayScale })
-      downloadDataUrl(uri, `${mesaName.replace(/[^a-zA-Z0-9-_]+/g,'_')}-${rollCm}cm-${dpi}dpi.png`)
-      setSelectedId(prev)
-      setStatus(`PNG exportado (${W}×${H}px, ${dpi} DPI).`)
-    }, 80)
+      try {
+        const uri = stage.toDataURL({ pixelRatio: 1 / displayScale })
+        downloadDataUrl(uri, `${mesaName.replace(/[^a-zA-Z0-9-_]+/g,'_')}-${rollCm}cm-${dpi}dpi.png`)
+        setStatus(`PNG exportado (${W}×${H}px, ${dpi} DPI).`)
+      } catch (e) {
+        console.error(e)
+        setStatus('Error al exportar PNG. Probá con un DPI menor o menos imágenes.')
+      } finally {
+        setExporting(false)
+        setSelectedId(prev)
+      }
+    }, 120)
   }
 
   function exportMesaJson() {
@@ -295,7 +314,7 @@ export default function Mesa() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedId, items])
+  }, [selectedId, items, dpi])
 
   const grid: any[] = []
   if (showGrid) {
@@ -328,6 +347,9 @@ export default function Mesa() {
           <div className="field"><label>Zoom vista: {Math.round(zoom*100)}%</label><input type="range" min={5} max={100} value={Math.round(zoom*100)} onChange={(e)=>setZoom(+e.target.value/100)} /></div>
           <div className="field row">
             <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={showGrid} onChange={e=>setShowGrid(e.target.checked)} /> Grilla 1 cm</label>
+          </div>
+          <div className="field row">
+            <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={transparentExport} onChange={e=>setTransparentExport(e.target.checked)} /> Exportar fondo transparente</label>
           </div>
           <div className="field">
             <label>Agregar diseños</label>
@@ -381,15 +403,15 @@ export default function Mesa() {
               height={Math.round(H * displayScale)}
               scaleX={displayScale}
               scaleY={displayScale}
-              style={{ background: '#f7f7f7' }}
+              style={{ background: transparentExport ? 'transparent' : '#f7f7f7' }}
               onMouseDown={(e) => { if (e.target === e.target.getStage()) setSelectedId(null) }}
               onTap={(e) => { if (e.target === e.target.getStage()) setSelectedId(null) }}
             >
               <Layer>
-                <Rect x={0} y={0} width={W} height={H} fill="#ffffff" listening={false} />
-                {grid}
+                {!transparentExport && <Rect x={0} y={0} width={W} height={H} fill="#ffffff" listening={false} />}
+                {!exporting && showGrid && grid}
                 {items.map((item) => (
-                  <CanvasItem key={item.id} item={item} selected={item.id === selectedId} onSelect={() => setSelectedId(item.id)} onChange={(patch) => update(item.id, patch)} />
+                  <CanvasItem key={item.id} item={item} selected={!exporting && item.id === selectedId} onSelect={() => setSelectedId(item.id)} onChange={(patch) => update(item.id, patch)} />
                 ))}
               </Layer>
             </Stage>
@@ -406,6 +428,7 @@ export default function Mesa() {
               <div className="field"><label>Opacidad: {Math.round(selected.opacity*100)}%</label><input type="range" min={0} max={100} value={Math.round(selected.opacity*100)} onChange={e=>update(selected.id,{opacity:+e.target.value/100})} /></div>
               <div className="row" style={{marginBottom:8}}>
                 <button className="btn secondary small" onClick={duplicateSelected}>Duplicar</button>
+                <button className="btn ghost small" onClick={()=>duplicateMany(4)}>+4 copias</button>
                 <button className="btn ghost small" onClick={removeSelected}>Borrar</button>
               </div>
               <div className="row" style={{marginBottom:8}}>
