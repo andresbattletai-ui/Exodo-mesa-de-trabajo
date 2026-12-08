@@ -80,7 +80,7 @@ img{display:block;max-width:100%}
 .step.done .n{background:#23261a;border-color:#445028;color:#d7ef8a}
 .step-line{width:28px;height:1px;background:#3a3a3f}
 
-.tool-layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:22px;align-items:start}
+.tool-layout{display:grid;grid-template-columns:400px minmax(0,1fr);gap:22px;align-items:start}
 .panel{background:linear-gradient(180deg,#19191b 0%, #161618 100%);border:1px solid var(--line);border-radius:20px;padding:20px}
 .panel h3{margin:0 0 16px;font-size:14px;letter-spacing:.02em}
 .panel .panel-sub{color:var(--muted);font-size:13px;margin:-8px 0 16px;line-height:1.55}
@@ -93,11 +93,16 @@ input[type="file"]{width:100%;padding:10px;background:#141416}
 .muted{color:var(--muted)}
 .divider{height:1px;background:var(--line);margin:18px 0}
 
-.workspace{background:linear-gradient(180deg,#141416 0%, #111113 100%);border:1px solid var(--line);border-radius:20px;min-height:560px;display:flex;align-items:center;justify-content:center;padding:22px;position:relative;overflow:hidden}
+.workspace{background:linear-gradient(180deg,#141416 0%, #111113 100%);border:1px solid var(--line);border-radius:20px;min-height:560px;display:flex;align-items:center;justify-content:center;padding:22px;position:relative;overflow:auto}
 .workspace .empty{color:#7f7f86;text-align:center;line-height:1.8;font-size:15px}
 .workspace .empty .empty-icon{width:64px;height:64px;border-radius:18px;border:1px solid #333;background:#1a1a1d;display:grid;place-items:center;margin:0 auto 14px;font-size:26px;color:var(--accent)}
 .workspace canvas,.workspace img.preview{max-width:100%;max-height:72vh;border-radius:8px}
 .checker{background-image: linear-gradient(45deg,#1c1c1f 25%,transparent 25%),linear-gradient(-45deg,#1c1c1f 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1c1c1f 75%),linear-gradient(-45deg,transparent 75%,#1c1c1f 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;background-color:#121214}
+
+@media (min-width: 1101px){
+  .tool-layout .panel{position:sticky; top:84px; max-height:calc(100vh - 100px); overflow:auto; padding-right:14px}
+  .tool-layout .workspace{position:sticky; top:84px; max-height:calc(100vh - 100px); overflow:auto; align-self:start}
+}
 
 .notice{padding:13px 14px;border-radius:12px;background:#1a2114;border:1px solid #33451f;color:#d7e8bf;font-size:13px;line-height:1.6}
 .notice.warn{background:#2a2112;border-color:#5a4520;color:#f2ddb0}
