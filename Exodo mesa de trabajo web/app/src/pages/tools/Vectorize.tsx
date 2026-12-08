@@ -102,7 +102,6 @@ export default function Vectorize() {
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none', background:'#fff', borderRadius:6 }} />
         </div>
       </div>
-        </div>
     </ToolShell>
   )
 }

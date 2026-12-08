@@ -105,7 +105,6 @@ export default function Halftone() {
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none' }} />
         </div>
       </div>
-        </div>
     </ToolShell>
   )
 }

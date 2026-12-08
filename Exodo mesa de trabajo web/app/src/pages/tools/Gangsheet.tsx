@@ -101,7 +101,6 @@ export default function Gangsheet() {
           <canvas ref={canvasRef} style={{ maxWidth: '100%', display: out ? 'block' : 'none', background:'transparent' }} />
         </div>
       </div>
-        </div>
     </ToolShell>
   )
 }
