@@ -157,3 +157,21 @@ input[type="file"]{width:100%;padding:10px;background:#141416}
   .notice{font-size:12px}
   .panel{padding:16px}
 }
+
+/* Mesa mobile */
+.canvas-shell{background:#101012;border:1px solid var(--line);border-radius:20px;padding:16px;overflow:auto;min-height:620px}
+.canvas-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.layer-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px;border:1px solid #2d2d31;background:#151517;border-radius:10px;margin-bottom:8px}
+.layer-item.active{border-color:rgba(215,255,63,.45);background:#1a1d14}
+.layer-item .name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer-actions{display:flex;gap:6px}
+.mesa-stage-scroll{overflow:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+@media (max-width: 1100px){
+  .canvas-shell{min-height:auto;padding:12px}
+  .canvas-toolbar{position:sticky;top:0;z-index:3;background:rgba(16,16,18,.95);padding:6px 0 10px}
+  .layer-item .name{max-width:150px}
+}
+@media (max-width: 700px){
+  .mesa-wrap .panel .row .btn, .canvas-toolbar .btn{min-height:44px}
+  .canvas-toolbar .btn{flex:1 1 calc(50% - 8px);text-align:center}
+}
