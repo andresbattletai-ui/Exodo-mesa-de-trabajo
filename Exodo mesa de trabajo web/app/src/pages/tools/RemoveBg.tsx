@@ -5,7 +5,7 @@ import { downloadDataUrl, fileToDataUrl, loadImage } from '../../lib/image'
 import { useStore } from '../../lib/store'
 import { ToolShell } from '../../components/ToolShell'
 
-type Model = 'isnet' | 'isnet_fp16' | 'isnet_quint8'
+type Model = 'isnet' | 'isnet_fp16' | 'isnet_quint8' | 'rmbg'
 type BrushMode = 'off' | 'erase' | 'restore' | 'magicErase' | 'magicRestore' | 'pickColor'
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)) }
@@ -31,7 +31,7 @@ export default function RemoveBg() {
   const [status, setStatus] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('diseno')
-  const [model, setModel] = useState<Model>('isnet')
+  const [model, setModel] = useState<Model>('rmbg')
   const [bgColor, setBgColor] = useState('#00a86b')
   const [showBg, setShowBg] = useState(true)
   const [showMask, setShowMask] = useState(false)
@@ -125,17 +125,50 @@ export default function RemoveBg() {
     if (!src) return
     setBusy(true); setError(null); setStatus('Cargando modelo y removiendo fondo (la primera vez puede tardar)...')
     try {
-      const blob = await removeBackground(src, {
-        model,
-        output: { format: 'image/png', quality: 1, type: 'foreground' },
-        progress: (key: string, current: number, total: number) => {
-          const pct = total ? Math.round((current / total) * 100) : 0
-          setStatus(`${key}: ${pct}%`)
-        },
-      } as never)
-      const rawUrl = URL.createObjectURL(blob)
-      cutoutRef.current = await loadImage(rawUrl)
-      URL.revokeObjectURL(rawUrl)
+      if (model === 'rmbg') {
+        setStatus('Cargando modelo RMBG-1.4 (primera vez puede tardar)...')
+        // @ts-ignore - dynamic CDN import
+        const mod: any = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1')
+        const { AutoModel, AutoProcessor, RawImage, env } = mod
+        env.allowLocalModels = false
+        setStatus('Descargando/procesando RMBG-1.4...')
+        const modelId = 'briaai/RMBG-1.4'
+        const processor = await AutoProcessor.from_pretrained(modelId)
+        const segmentationModel = await AutoModel.from_pretrained(modelId, { config: { model_type: 'custom' } } as any)
+        const image = await RawImage.fromURL(src)
+        const { pixel_values } = await processor(image)
+        const { output } = await segmentationModel({ input: pixel_values })
+        // output is mask tensor; resize to original
+        const mask = await RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(image.width, image.height)
+        const orig = originalRef.current || await loadImage(src)
+        const c = document.createElement('canvas')
+        c.width = orig.naturalWidth; c.height = orig.naturalHeight
+        const ctx = c.getContext('2d')!
+        ctx.drawImage(orig, 0, 0)
+        const id = ctx.getImageData(0,0,c.width,c.height)
+        const d = id.data
+        const md = mask.data as any
+        // mask may be 1 channel
+        for (let i=0, p=0; i<d.length; i+=4, p++) {
+          const a = md.length === d.length ? md[i+3] : (md.length === d.length/4 ? md[p] : md[p* (md.length/(d.length/4)) | 0])
+          d[i+3] = typeof a === 'number' ? a : 0
+        }
+        ctx.putImageData(id,0,0)
+        const rawUrl = c.toDataURL('image/png')
+        cutoutRef.current = await loadImage(rawUrl)
+      } else {
+        const blob = await removeBackground(src, {
+          model,
+          output: { format: 'image/png', quality: 1, type: 'foreground' },
+          progress: (key: string, current: number, total: number) => {
+            const pct = total ? Math.round((current / total) * 100) : 0
+            setStatus(`${key}: ${pct}%`)
+          },
+        } as never)
+        const rawUrl = URL.createObjectURL(blob)
+        cutoutRef.current = await loadImage(rawUrl)
+        URL.revokeObjectURL(rawUrl)
+      }
       await renderRefined(true)
       setHasResult(true)
       hasResultRef.current = true
@@ -645,10 +678,12 @@ export default function RemoveBg() {
           <div className="field">
             <label>Modelo IA</label>
             <select value={model} onChange={(e) => setModel(e.target.value as Model)}>
-              <option value="isnet">IS-Net (mejor calidad)</option>
+              <option value="rmbg">RMBG-1.4 (nuevo, recomendado para recorte)</option>
+              <option value="isnet">IS-Net (calidad)</option>
               <option value="isnet_fp16">IS-Net FP16 (más rápido)</option>
               <option value="isnet_quint8">IS-Net liviano</option>
             </select>
+            <div className="hint">RMBG-1.4 se descarga la primera vez (gratis, en navegador). Para fondos blanco/negro usá mejor el modo TOTAL.</div>
           </div>
           <div className="row" style={{marginBottom:10}}>
             <button className="btn secondary" onClick={process} disabled={!can}>{busy ? 'Procesando…' : 'Quitar fondo con IA'}</button>
