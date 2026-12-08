@@ -63,7 +63,6 @@ export default function RemoveBg() {
     if (!file) return
     setError(null); setHasResult(false); setBrushMode('off')
     setHistory([]); setHistIndex(-1)
-    setCutoutReady(false)
     setName(file.name.replace(/\.[^.]+$/, '') || 'diseno')
     const dataUrl = await fileToDataUrl(file)
     setSrc(dataUrl)
