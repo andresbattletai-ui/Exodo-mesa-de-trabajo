@@ -49,6 +49,15 @@ export default function RemoveBg() {
 
   const [history, setHistory] = useState<string[]>([])
   const [histIndex, setHistIndex] = useState(-1)
+  const historyRef = useRef<string[]>([])
+  const histIndexRef = useRef(-1)
+
+  function commitHistory(nextHistory: string[], nextIndex: number) {
+    historyRef.current = nextHistory
+    histIndexRef.current = nextIndex
+    setHistory(nextHistory)
+    setHistIndex(nextIndex)
+  }
 
   const drawing = useRef(false)
   const lastPos = useRef<{x:number;y:number}|null>(null)
@@ -83,7 +92,7 @@ export default function RemoveBg() {
       hasResultRef.current = true
       setHasResult(true)
       const url = c.toDataURL('image/png')
-      setHistory([url]); setHistIndex(0)
+      commitHistory([url], 0)
       syncMask()
     }
     return true
@@ -94,18 +103,14 @@ export default function RemoveBg() {
     const c = canvasRef.current
     if (!c) return
     const url = c.toDataURL('image/png')
-    setHistory((h) => {
-      const next = h.slice(0, histIndex + 1)
-      next.push(url)
-      // limit history
-      const trimmed = next.length > 20 ? next.slice(next.length - 20) : next
-      setHistIndex(trimmed.length - 1)
-      return trimmed
-    })
+    const next = historyRef.current.slice(0, histIndexRef.current + 1)
+    next.push(url)
+    const trimmed = next.length > 20 ? next.slice(next.length - 20) : next
+    commitHistory(trimmed, trimmed.length - 1)
   }
 
   async function restoreHistory(index: number) {
-    const url = history[index]
+    const url = historyRef.current[index]
     const c = canvasRef.current
     if (!url || !c) return
     const img = await loadImage(url)
@@ -113,12 +118,13 @@ export default function RemoveBg() {
     c.width = img.naturalWidth; c.height = img.naturalHeight
     ctx.clearRect(0,0,c.width,c.height)
     ctx.drawImage(img,0,0)
+    histIndexRef.current = index
     setHistIndex(index)
     syncMask()
   }
 
-  async function undo() { if (histIndex > 0) await restoreHistory(histIndex - 1) }
-  async function redo() { if (histIndex < history.length - 1) await restoreHistory(histIndex + 1) }
+  async function undo() { if (histIndexRef.current > 0) await restoreHistory(histIndexRef.current - 1) }
+  async function redo() { if (histIndexRef.current < historyRef.current.length - 1) await restoreHistory(histIndexRef.current + 1) }
 
   async function process() {
     if (!src) return
@@ -227,7 +233,7 @@ export default function RemoveBg() {
     syncMask()
     if (resetHist) {
       const url = c.toDataURL('image/png')
-      setHistory([url]); setHistIndex(0)
+      commitHistory([url], 0)
       hasResultRef.current = true
     }
   }
