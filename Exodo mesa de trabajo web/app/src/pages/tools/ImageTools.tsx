@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadDataUrl, fileToImage } from '../../lib/image'
+import { ToolShell } from '../../components/ToolShell'
 import { useStore } from '../../lib/store'
 
 // Extra "pro" tools that PigmentaLab offers as separate actions, bundled as a personal utility page.
@@ -66,12 +67,7 @@ export default function ImageTools() {
   function save() { if (out && img) addDesign({ name: `${name}-${mode}.png`, dataUrl: out, width: img.naturalWidth, height: img.naturalHeight, dpi: 300 }) }
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTAS EXTRA · DESBLOQUEADAS</div>
-        <h2>Despiece / Geometría / Efecto</h2>
-        <p>Utilidades extra inspiradas en las funciones "pro" (despiece, geometría de tinta, efectos). Funcionan local en modo A.</p>
-      </div>
+    <ToolShell eyebrow="HERRAMIENTAS EXTRA · DESBLOQUEADAS" title="Despiece / Geometría / Efecto" description="Utilidades extra: despiece por capas de color, geometría de tinta y efectos rápidos." badges={["Modo A local", "Utilidades", "PNG"]}>
       <div className="tool-layout">
         <div className="panel">
           <h3>Ajustes</h3>
@@ -91,10 +87,11 @@ export default function ImageTools() {
           {note && <div className="notice" style={{marginTop:14}}>{note}</div>}
         </div>
         <div className="workspace checker">
-          {!img && <div className="empty">Subí una imagen para aplicar la herramienta.</div>}
+          {!img && <div className="empty"><div className="empty-icon">⬡</div>Subí una imagen para aplicar la herramienta.<div className="small muted" style={{marginTop:8}}>Despiece, bordes y efectos</div></div>}
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none' }} />
         </div>
       </div>
-    </div>
+        </div>
+    </ToolShell>
   )
 }

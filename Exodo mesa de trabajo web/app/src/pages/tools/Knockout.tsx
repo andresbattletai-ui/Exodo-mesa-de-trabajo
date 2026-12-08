@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadDataUrl, fileToImage } from '../../lib/image'
 import { useStore } from '../../lib/store'
+import { ToolShell } from '../../components/ToolShell'
 
 function hexToRgb(hex: string) {
   const m = hex.replace('#', '')
@@ -44,12 +45,7 @@ export default function Knockout() {
   function save(){ if(out&&img) addDesign({name:`${name}-calado.png`, dataUrl:out, width:img.naturalWidth, height:img.naturalHeight, dpi:300}) }
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTA · DESBLOQUEADA</div>
-        <h2>Calado / Knockout</h2>
-        <p>Quitá un color (fondo blanco, negro, etc.) por tolerancia. Útil para calar logos y preparar DTF.</p>
-      </div>
+    <ToolShell eyebrow="HERRAMIENTA · DESBLOQUEADA" title="Calado / Knockout" description="Quitá un color (fondo blanco, negro, etc.) por tolerancia. Útil para calar logos y preparar DTF." badges={["Modo A local","Por color","PNG transparente"]}>
       <div className="tool-layout">
         <div className="panel">
           <h3>Ajustes</h3>
@@ -67,10 +63,11 @@ export default function Knockout() {
           </div>
         </div>
         <div className="workspace checker">
-          {!img && <div className="empty">Subí una imagen para calar un color.</div>}
+          {!img && <div className="empty"><div className="empty-icon">✂</div>Subí una imagen para calar un color.<div className="small muted" style={{marginTop:8}}>Ideal para fondos blancos o negros</div></div>}
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none' }} />
         </div>
       </div>
     </div>
+    </ToolShell>
   )
 }

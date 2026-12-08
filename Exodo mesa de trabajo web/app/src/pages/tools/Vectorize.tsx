@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fileToImage } from '../../lib/image'
+import { ToolShell } from '../../components/ToolShell'
 
 function traceBitmap(img: HTMLImageElement, threshold: number, simplify: number, invert: boolean) {
   const w = img.naturalWidth, h = img.naturalHeight
@@ -81,12 +82,7 @@ export default function Vectorize() {
   }
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTA · DESBLOQUEADA</div>
-        <h2>Vectorizar</h2>
-        <p>Convierte una imagen a SVG (trazado básico sin dependencias). Ideal para logos simples/blanco y negro. Para trazado pro (color) se puede conectar vtracer/imagetracer en modo B.</p>
-      </div>
+    <ToolShell eyebrow="HERRAMIENTA · DESBLOQUEADA" title="Vectorizar (básico)" description="Vectorización simple en blanco y negro (trazado por umbral). Exporta SVG." badges={["Modo A local", "SVG", "B/N"]}>
       <div className="tool-layout">
         <div className="panel">
           <h3>Ajustes</h3>
@@ -102,10 +98,11 @@ export default function Vectorize() {
           {svg && <div className="notice" style={{marginTop:14}}>SVG generado · {count} formas. Para logos con más detalle, bajá la simplificación.</div>}
         </div>
         <div className="workspace checker">
-          {!img && <div className="empty">Subí un logo o imagen para vectorizar.</div>}
+          {!img && <div className="empty"><div className="empty-icon">⌘</div>Subí un logo/imagen para vectorizar.<div className="small muted" style={{marginTop:8}}>Mejor con logos de alto contraste</div></div>}
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none', background:'#fff', borderRadius:6 }} />
         </div>
       </div>
-    </div>
+        </div>
+    </ToolShell>
   )
 }

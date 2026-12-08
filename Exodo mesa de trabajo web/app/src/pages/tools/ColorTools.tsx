@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadDataUrl, fileToImage } from '../../lib/image'
+import { ToolShell } from '../../components/ToolShell'
 import { useStore } from '../../lib/store'
 
 export default function ColorTools() {
@@ -31,12 +32,7 @@ export default function ColorTools() {
   function save(){ if(out&&img) addDesign({name:`${name}-color.png`, dataUrl:out, width:img.naturalWidth, height:img.naturalHeight, dpi:300}) }
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTA · DESBLOQUEADA</div>
-        <h2>Color y curvas</h2>
-        <p>Ajustá brillo, contraste, saturación y tono. (Base rápida tipo "mejorar color"; funciona local.)</p>
-      </div>
+    <ToolShell eyebrow="HERRAMIENTA · DESBLOQUEADA" title="Color y ajustes" description="Ajustá brillo, contraste, saturación y tono. Vista previa en tiempo real." badges={["Modo A local", "Ajustes rápidos", "PNG"]}>
       <div className="tool-layout">
         <div className="panel">
           <h3>Ajustes</h3>
@@ -54,10 +50,11 @@ export default function ColorTools() {
           </div>
         </div>
         <div className="workspace checker">
-          {!img && <div className="empty">Subí una imagen para ajustar color.</div>}
+          {!img && <div className="empty"><div className="empty-icon">◐</div>Subí una imagen para ajustar color.<div className="small muted" style={{marginTop:8}}>Brillo, contraste, tono y más</div></div>}
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none' }} />
         </div>
       </div>
-    </div>
+        </div>
+    </ToolShell>
   )
 }

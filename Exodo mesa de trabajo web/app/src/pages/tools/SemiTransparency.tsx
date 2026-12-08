@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadDataUrl, fileToImage } from '../../lib/image'
+import { ToolShell } from '../../components/ToolShell'
 import { useStore } from '../../lib/store'
 
 export default function SemiTransparency() {
@@ -40,12 +41,7 @@ export default function SemiTransparency() {
   function save() { if (out && img) addDesign({ name: `${name}-semitransparencia.png`, dataUrl: out, width: img.naturalWidth, height: img.naturalHeight, dpi: 300 }) }
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTA · DESBLOQUEADA</div>
-        <h2>Semitransparencias DTF</h2>
-        <p>Genera semitransparencia por trama de agujeros (puntos/líneas) para que la prenda "respire" y el DTF quede más suave.</p>
-      </div>
+    <ToolShell eyebrow="HERRAMIENTA · DESBLOQUEADA" title="Semitransparencias DTF" description="Generá semitransparencia por trama de agujeros (puntos/líneas) para que la prenda respire y el DTF quede más suave." badges={["Modo A local", "DTF", "PNG"]}>
       <div className="tool-layout">
         <div className="panel">
           <h3>Ajustes</h3>
@@ -59,10 +55,11 @@ export default function SemiTransparency() {
           </div>
         </div>
         <div className="workspace checker">
-          {!img && <div className="empty">Subí una imagen para aplicar semitransparencia.</div>}
+          {!img && <div className="empty"><div className="empty-icon">░</div>Subí una imagen para aplicar semitransparencia.<div className="small muted" style={{marginTop:8}}>Puntos o líneas</div></div>}
           <canvas ref={canvasRef} style={{ maxWidth: '100%', maxHeight: '72vh', display: img ? 'block' : 'none' }} />
         </div>
       </div>
-    </div>
+        </div>
+    </ToolShell>
   )
 }

@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { removeBackground } from '@imgly/background-removal'
 import { downloadDataUrl, fileToDataUrl, loadImage } from '../../lib/image'
 import { useStore } from '../../lib/store'
+import { ToolShell } from '../../components/ToolShell'
 
 type Model = 'isnet' | 'isnet_fp16' | 'isnet_quint8'
 type BrushMode = 'off' | 'erase' | 'restore'
@@ -195,12 +196,12 @@ export default function RemoveBg() {
   const can = useMemo(() => Boolean(src) && !busy, [src, busy])
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTA IA · DESBLOQUEADA</div>
-        <h2>Quitar fondo</h2>
-        <p>Elimina el fondo y exporta PNG transparente. Si queda algún resto, podés limpiarlo con los controles o el borrador manual.</p>
-      </div>
+    <ToolShell
+      eyebrow="HERRAMIENTA IA · DESBLOQUEADA"
+      title="Quitar fondo"
+      description="Eliminá el fondo y exportá PNG transparente. Incluye limpieza de restos y retoque manual para dejarlo perfecto."
+      badges={["Modo A local","IA en navegador","PNG transparente"]}
+    >
       <div className="tool-layout">
         <div className="panel">
           <h3>1. Subir imagen</h3>
@@ -291,6 +292,7 @@ export default function RemoveBg() {
           </div>
         </div>
       </div>
-    </div>
+        </div>
+    </ToolShell>
   )
 }

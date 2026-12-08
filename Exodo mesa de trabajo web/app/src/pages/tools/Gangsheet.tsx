@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadDataUrl, fileToImage } from '../../lib/image'
+import { ToolShell } from '../../components/ToolShell'
 
 type Item = { id: string; name: string; img: HTMLImageElement; wCm: number; hCm: number; copies: number }
 
@@ -65,12 +66,7 @@ export default function Gangsheet() {
   useEffect(()=>{ if(items.length) build() }, [items, rollCm, gapCm, dpi]) // eslint-disable-line
 
   return (
-    <div>
-      <div className="hero">
-        <div className="eyebrow">HERRAMIENTA · DESBLOQUEADA</div>
-        <h2>Armar pliego / Nesting (básico)</h2>
-        <p>Acomodá varios diseños en un rollo (ancho de bobina) y exportá el pliego en PNG. Nesting básico por estantería (modo A). Para nesting irregular avanzado se puede añadir motor dedicado.</p>
-      </div>
+    <ToolShell eyebrow="HERRAMIENTA · DESBLOQUEADA" title="Gangsheet / Nesting básico" description="Armá un pliego colocando varias imágenes y acomodándolas automáticamente en un rollo." badges={["Modo A local", "Nesting", "PNG"]}>
       <div className="tool-layout">
         <div className="panel">
           <h3>Configuración</h3>
@@ -105,6 +101,7 @@ export default function Gangsheet() {
           <canvas ref={canvasRef} style={{ maxWidth: '100%', display: out ? 'block' : 'none', background:'transparent' }} />
         </div>
       </div>
-    </div>
+        </div>
+    </ToolShell>
   )
 }
