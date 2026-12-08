@@ -57,16 +57,39 @@ export default function RemoveBg() {
   const maskRef = useRef<HTMLCanvasElement>(null)
   const originalRef = useRef<HTMLImageElement | null>(null)
   const cutoutRef = useRef<HTMLImageElement | null>(null)
+  const hasResultRef = useRef(false)
 
   async function onFile(file?: File) {
     if (!file) return
     setError(null); setHasResult(false); setBrushMode('off')
     setHistory([]); setHistIndex(-1)
+    setCutoutReady(false)
     setName(file.name.replace(/\.[^.]+$/, '') || 'diseno')
     const dataUrl = await fileToDataUrl(file)
     setSrc(dataUrl)
     originalRef.current = await loadImage(dataUrl)
   }
+
+  function ensureCanvasFromOriginal() {
+    const orig = originalRef.current
+    const c = canvasRef.current
+    if (!orig || !c) return false
+    const needsInit = !hasResultRef.current || c.width !== orig.naturalWidth || c.height !== orig.naturalHeight
+    if (needsInit) {
+      c.width = orig.naturalWidth
+      c.height = orig.naturalHeight
+      const ctx = c.getContext('2d')!
+      ctx.clearRect(0,0,c.width,c.height)
+      ctx.drawImage(orig,0,0)
+      hasResultRef.current = true
+      setHasResult(true)
+      const url = c.toDataURL('image/png')
+      setHistory([url]); setHistIndex(0)
+      syncMask()
+    }
+    return true
+  }
+
 
   function pushHistory() {
     const c = canvasRef.current
@@ -115,6 +138,7 @@ export default function RemoveBg() {
       URL.revokeObjectURL(rawUrl)
       await renderRefined(true)
       setHasResult(true)
+      hasResultRef.current = true
       setStatus('Listo. Si quedó fondo, usá "Quitar fondo por bordes", "Borrado mágico" o "Borrar color global".')
     } catch (e: unknown) {
       console.error(e)
@@ -172,6 +196,7 @@ export default function RemoveBg() {
     if (resetHist) {
       const url = c.toDataURL('image/png')
       setHistory([url]); setHistIndex(0)
+      hasResultRef.current = true
     }
   }
 
@@ -231,6 +256,7 @@ export default function RemoveBg() {
   }
 
   function magicEraseAt(px: number, py: number, mode: 'erase'|'restore') {
+    if (!ensureCanvasFromOriginal()) return
     const c = canvasRef.current; const orig = originalRef.current
     if (!c || !orig) return
     const w=c.width, h=c.height
@@ -274,7 +300,64 @@ export default function RemoveBg() {
     setStatus((mode==='erase' ? 'Área borrada. ' : 'Área restaurada. ') + `Pixeles afectados: ${changed}.`)
   }
 
+  function autoRemoveSolidBg(kind: 'white'|'black'|'auto') {
+    if (!ensureCanvasFromOriginal()) return
+    const orig = originalRef.current
+    if (!orig) return
+    const w=orig.naturalWidth, h=orig.naturalHeight
+    const oc=document.createElement('canvas'); oc.width=w; oc.height=h
+    const octx=oc.getContext('2d',{willReadFrequently:true})!; octx.drawImage(orig,0,0,w,h)
+    const od=octx.getImageData(0,0,w,h).data
+    let r=255,g=255,b=255
+    if (kind==='black') { r=0; g=0; b=0 }
+    if (kind==='auto') {
+      // average border color
+      let rs=0,gs=0,bs=0,n=0
+      const sample=(i:number)=>{ rs+=od[i]; gs+=od[i+1]; bs+=od[i+2]; n++ }
+      for(let x=0;x<w;x++){ sample((0*w+x)*4); sample(((h-1)*w+x)*4) }
+      for(let y=0;y<h;y++){ sample((y*w+0)*4); sample((y*w+(w-1))*4) }
+      r=Math.round(rs/n); g=Math.round(gs/n); b=Math.round(bs/n)
+    }
+    setPickColor(rgbToHex(r,g,b))
+    // run border removal then global by that color
+    // use current tolerance
+    // border
+    setStatus(kind==='auto' ? `Fondo detectado ${rgbToHex(r,g,b)}. Quitando...` : `Quitando fondo ${kind === 'white' ? 'blanco' : 'negro'}...`)
+    // perform on next tick-like via direct calls by setting pick then executing logic inline
+    // inline global erase using detected color
+    const c = canvasRef.current; if (!c) return
+    const ctx=c.getContext('2d',{willReadFrequently:true})!
+    const img=ctx.getImageData(0,0,w,h); const d=img.data
+    const tol = magicTol * 2.55
+    // border-connected removal against detected/corner
+    const seen=new Uint8Array(w*h)
+    const qx:number[]=[]; const qy:number[]=[]; const qr:number[]=[]; const qg:number[]=[]; const qb:number[]=[]
+    const enqueue=(x:number,y:number,rr:number,gg:number,bb:number)=>{ if(x<0||y<0||x>=w||y>=h) return; const k=y*w+x; if(seen[k]) return; seen[k]=1; qx.push(x); qy.push(y); qr.push(rr); qg.push(gg); qb.push(bb) }
+    for(let x=0;x<w;x++){ let i=(0*w+x)*4; enqueue(x,0,od[i],od[i+1],od[i+2]); i=((h-1)*w+x)*4; enqueue(x,h-1,od[i],od[i+1],od[i+2]) }
+    for(let y=0;y<h;y++){ let i=(y*w+0)*4; enqueue(0,y,od[i],od[i+1],od[i+2]); i=(y*w+(w-1))*4; enqueue(w-1,y,od[i],od[i+1],od[i+2]) }
+    let changed=0
+    for(let head=0; head<qx.length; head++){
+      const x=qx[head], y=qy[head], rr=qr[head], gg=qg[head], bb=qb[head]
+      const i=(y*w+x)*4
+      const distLocal = colorDist(od[i],od[i+1],od[i+2], rr,gg,bb)
+      const distTarget = colorDist(od[i],od[i+1],od[i+2], r,g,b)
+      if (distLocal <= tol || distTarget <= tol) {
+        if (d[i+3]!==0) changed++
+        d[i+3]=0
+        enqueue(x+1,y,od[i],od[i+1],od[i+2]); enqueue(x-1,y,od[i],od[i+1],od[i+2]); enqueue(x,y+1,od[i],od[i+1],od[i+2]); enqueue(x,y-1,od[i],od[i+1],od[i+2])
+      }
+    }
+    // also global pass for same solid background remnants
+    for(let i=0;i<d.length;i+=4){
+      const dist = colorDist(od[i],od[i+1],od[i+2], r,g,b)
+      if (dist <= tol && d[i+3] !== 0) { d[i+3]=0; changed++ }
+    }
+    ctx.putImageData(img,0,0); syncMask(); pushHistory()
+    setStatus(`Fondo ${kind==='auto' ? 'detectado' : kind==='white'?'blanco':'negro'} eliminado (${changed} px). Si queda algo, subí tolerancia o usá borrado mágico.`)
+  }
+
   function eraseGlobalColor() {
+    if (!ensureCanvasFromOriginal()) return
     const c = canvasRef.current; const orig = originalRef.current
     if (!c || !orig) return
     const w=c.width,h=c.height
@@ -295,6 +378,7 @@ export default function RemoveBg() {
   }
 
   function removeBorderBackground() {
+    if (!ensureCanvasFromOriginal()) return
     const c = canvasRef.current; const orig = originalRef.current
     if (!c || !orig) return
     const w=c.width,h=c.height
@@ -332,6 +416,7 @@ export default function RemoveBg() {
   }
 
   function removeSmallIslands() {
+    if (!ensureCanvasFromOriginal()) return
     const c=canvasRef.current; if(!c) return
     const w=c.width,h=c.height
     const ctx=c.getContext('2d',{willReadFrequently:true})!
@@ -365,6 +450,7 @@ export default function RemoveBg() {
   }
 
   function expandContract(mode:'expand'|'contract', amount=1){
+    if (!ensureCanvasFromOriginal()) return
     const c=canvasRef.current; const orig=originalRef.current
     if(!c || !orig) return
     const w=c.width,h=c.height
@@ -486,14 +572,23 @@ export default function RemoveBg() {
           </div>
 
           <div className="divider" />
-          <h3>2. Quitar restos de fondo</h3>
+          <h3>2. Quitar fondo blanco/negro (rápido)</h3>
+          <div className="row" style={{marginBottom:10}}>
+            <button className="btn secondary" disabled={!src} onClick={()=>autoRemoveSolidBg('white')}>Quitar fondo blanco</button>
+            <button className="btn secondary" disabled={!src} onClick={()=>autoRemoveSolidBg('black')}>Quitar fondo negro</button>
+            <button className="btn ghost" disabled={!src} onClick={()=>autoRemoveSolidBg('auto')}>Auto (detectar)</button>
+          </div>
+          <div className="notice" style={{marginBottom:12}}>Para la mayoría de tus archivos (fondo blanco o negro): elegí el botón correspondiente. Si queda algo, subí tolerancia y repetí.</div>
+
+          <div className="divider" />
+          <h3>3. Limpieza fina (si queda algo)</h3>
           <div className="field">
             <label>Tolerancia (color): {magicTol}</label>
-            <input type="range" min={5} max={140} value={magicTol} onChange={(e)=>setMagicTol(Number(e.target.value))} />
-            <div className="hint">Más alto = selecciona más colores parecidos. Si borra de más, bajalo.</div>
+            <input type="range" min={5} max={160} value={magicTol} onChange={(e)=>setMagicTol(Number(e.target.value))} />
+            <div className="hint">Más alto = selecciona más colores parecidos. Para fondos blancos casi puros usá 20–45. Si borra de más, bajalo.</div>
           </div>
           <div className="row" style={{marginBottom:10}}>
-            <button className="btn secondary" disabled={!hasResult} onClick={removeBorderBackground}>Quitar fondo por bordes</button>
+            <button className="btn secondary" disabled={!src} onClick={removeBorderBackground}>Quitar fondo por bordes</button>
           </div>
 
           <div className="field">
@@ -501,18 +596,18 @@ export default function RemoveBg() {
             <div className="row">
               <input type="color" value={pickColor} onChange={e=>setPickColor(e.target.value)} style={{width:52,height:40,padding:4}} />
               <input value={pickColor} onChange={e=>setPickColor(e.target.value)} style={{flex:1}} />
-              <button className={`btn ${active('pickColor')?'':'secondary'}`} disabled={!hasResult} onClick={()=>setBrushMode(m=>m==='pickColor'?'off':'pickColor')}>Cuentagotas</button>
+              <button className={`btn ${active('pickColor')?'':'secondary'}`} disabled={!src} onClick={()=>setBrushMode(m=>m==='pickColor'?'off':'pickColor')}>Cuentagotas</button>
             </div>
             <div className="hint">{brushMode==='pickColor' ? 'Hacé clic en la imagen para tomar el color de fondo.' : 'Tomá el color del fondo o escribilo manualmente.'}</div>
           </div>
 
           <div className="row" style={{marginBottom:10}}>
-            <button className="btn secondary" disabled={!hasResult} onClick={eraseGlobalColor}>Borrar color global</button>
-            <button className={`btn ${active('magicErase')?'':'secondary'}`} disabled={!hasResult} onClick={()=>setBrushMode(m=>m==='magicErase'?'off':'magicErase')}>Borrado mágico (clic)</button>
+            <button className="btn secondary" disabled={!src} onClick={eraseGlobalColor}>Borrar color global</button>
+            <button className={`btn ${active('magicErase')?'':'secondary'}`} disabled={!src} onClick={()=>setBrushMode(m=>m==='magicErase'?'off':'magicErase')}>Borrado mágico (clic)</button>
           </div>
           <div className="row" style={{marginBottom:10}}>
-            <button className={`btn ${active('magicRestore')?'':'secondary'}`} disabled={!hasResult} onClick={()=>setBrushMode(m=>m==='magicRestore'?'off':'magicRestore')}>Restaurar mágico</button>
-            <button className="btn ghost" disabled={!hasResult} onClick={removeSmallIslands}>Eliminar manchas</button>
+            <button className={`btn ${active('magicRestore')?'':'secondary'}`} disabled={!src} onClick={()=>setBrushMode(m=>m==='magicRestore'?'off':'magicRestore')}>Restaurar mágico</button>
+            <button className="btn ghost" disabled={!src} onClick={removeSmallIslands}>Eliminar manchas</button>
           </div>
           <div className="field">
             <label>Tamaño mínimo de mancha: {minIsland}px</label>
@@ -520,12 +615,12 @@ export default function RemoveBg() {
           </div>
 
           <div className="divider" />
-          <h3>3. Retoque manual fino</h3>
+          <h3>4. Retoque manual fino</h3>
           <div className="row" style={{marginBottom:10}}>
-            <button className={`btn ${active('erase')?'':'secondary'}`} onClick={()=>setBrushMode(m=>m==='erase'?'off':'erase')} disabled={!hasResult}>Borrador</button>
-            <button className={`btn ${active('restore')?'':'secondary'}`} onClick={()=>setBrushMode(m=>m==='restore'?'off':'restore')} disabled={!hasResult}>Restaurar</button>
-            <button className="btn ghost" disabled={!hasResult} onClick={()=>expandContract('contract',1)}>Contraer</button>
-            <button className="btn ghost" disabled={!hasResult} onClick={()=>expandContract('expand',1)}>Expandir</button>
+            <button className={`btn ${active('erase')?'':'secondary'}`} onClick={()=>setBrushMode(m=>m==='erase'?'off':'erase')} disabled={!src}>Borrador</button>
+            <button className={`btn ${active('restore')?'':'secondary'}`} onClick={()=>setBrushMode(m=>m==='restore'?'off':'restore')} disabled={!src}>Restaurar</button>
+            <button className="btn ghost" disabled={!src} onClick={()=>expandContract('contract',1)}>Contraer</button>
+            <button className="btn ghost" disabled={!src} onClick={()=>expandContract('expand',1)}>Expandir</button>
           </div>
           <div className="field">
             <label>Tamaño pincel: {brushSize}px</label>
@@ -533,7 +628,7 @@ export default function RemoveBg() {
           </div>
 
           <div className="divider" />
-          <h3>4. Bordes y vista</h3>
+          <h3>5. Bordes y vista</h3>
           <div className="field">
             <label>Quitar fondo residual (alpha): {cutoff}</label>
             <input type="range" min={0} max={140} value={cutoff} onChange={(e) => setCutoff(Number(e.target.value))} />
@@ -572,7 +667,7 @@ export default function RemoveBg() {
           {status && <div className="notice" style={{ marginTop: 14 }}>{status}</div>}
           {error && <div className="notice err" style={{ marginTop: 14 }}>{error}</div>}
           <div className="notice warn" style={{ marginTop: 14 }}>
-            <b>Para quitar TODO el fondo:</b> 1) IA 2) “Quitar fondo por bordes” 3) “Cuentagotas” + “Borrar color global” (para fondo sólido) o “Borrado mágico” (para restos) 4) “Eliminar manchas”.
+            <b>Fondo blanco/negro (caso común):</b> 1) clic en “Quitar fondo blanco/negro” 2) si queda algo, subí tolerancia y repetí 3) “Borrar color global” / “Borrado mágico” para restos 4) “Eliminar manchas”. <br/><b>Fondos complejos:</b> usá primero “Quitar fondo (IA)”. 
           </div>
         </div>
 
@@ -602,7 +697,6 @@ export default function RemoveBg() {
               </div>
             </div>
           </div>
-          {!hasResult && <canvas ref={canvasRef} style={{ display: 'none' }} />}
         </div>
       </div>
     </ToolShell>
