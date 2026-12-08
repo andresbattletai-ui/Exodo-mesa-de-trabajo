@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { APP_NAME, UNLOCK_ALL } from '../lib/config'
 import { useAuth } from '../lib/auth'
 
@@ -16,16 +17,45 @@ const toolLinks = [
 
 export default function Layout() {
   const { user, ready } = useAuth()
+  const [open, setOpen] = useState(false)
+  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  const [installed, setInstalled] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true
+  })
+  const location = useLocation()
+
+  useEffect(() => { setOpen(false) }, [location.pathname])
+  useEffect(() => {
+    const onBefore = (e: any) => { e.preventDefault(); setInstallPrompt(e) }
+    const onInstalled = () => { setInstalled(true); setInstallPrompt(null) }
+    window.addEventListener('beforeinstallprompt', onBefore)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => { window.removeEventListener('beforeinstallprompt', onBefore); window.removeEventListener('appinstalled', onInstalled) }
+  }, [])
+
+  async function installApp() {
+    if (!installPrompt) { alert('Para instalar: en iPhone usa Compartir > "Agregar a pantalla de inicio". En Android abre el menú del navegador y elige "Instalar app".'); return }
+    installPrompt.prompt()
+    try { await installPrompt.userChoice } catch {}
+    setInstallPrompt(null)
+  }
+
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">EX</div>
-          <div>
-            <h1>{APP_NAME}</h1>
-            <small>Taller DTF personal</small>
+      {open && <button className="sidebar-overlay" aria-label="Cerrar menú" onClick={() => setOpen(false)} />}
+      <aside className={`sidebar ${open ? 'open' : ''}`}>
+        <div className="sidebar-top">
+          <div className="brand" style={{marginBottom:0,borderBottom:'none',paddingBottom:0}}>
+            <div className="brand-mark">EX</div>
+            <div>
+              <h1>{APP_NAME}</h1>
+              <small>Taller DTF personal</small>
+            </div>
           </div>
+          <button className="mobile-only icon-btn" onClick={() => setOpen(false)} aria-label="Cerrar">✕</button>
         </div>
+
 
         <nav className="nav">
           <div className="nav-group">
@@ -56,12 +86,14 @@ export default function Layout() {
       <div className="main">
         <header className="topbar">
           <div className="left">
+            <button className="mobile-only icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Abrir menú">☰</button>
             <strong style={{ color: '#fff' }}>Exodo</strong>
-            <span>mesa de trabajos</span>
+            <span className="hide-mobile">mesa de trabajos</span>
           </div>
-          <div className="row">
-            {UNLOCK_ALL && <span className="badge-unlock">MODO PERSONAL · TODO DESBLOQUEADO</span>}
-            <span className="small muted" style={{ marginLeft: 8 }}>
+          <div className="row topbar-actions">
+                        {!installed && <button className="btn ghost small install-btn" onClick={installApp}>Instalar app</button>}
+            {UNLOCK_ALL && <span className="badge-unlock hide-mobile">MODO PERSONAL · TODO DESBLOQUEADO</span>}
+            <span className="small muted hide-mobile">
               {ready ? (user ? `Cuenta: ${user.email || user.displayName || 'conectada'}` : 'Sin cuenta (local)') : 'Firebase sin configurar'}
             </span>
           </div>
