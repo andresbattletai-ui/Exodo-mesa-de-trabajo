@@ -29,7 +29,7 @@ const TEMPLATES: Template[] = [
   { id: 'mug', name: 'Taza', kind: 'mug', width: 1200, height: 900, print: { x: 360, y: 280, w: 420, h: 260 }, baseColor: '#ffffff' },
   { id: 'totebag', name: 'Tote bag (editable)', kind: 'bag', width: 1200, height: 1200, print: { x: 420, y: 470, w: 360, h: 360 }, baseColor: '#efe7d8', imageSrc: '/mockups/tote-base.svg' },
   { id: 'card', name: 'Tarjeta de presentación', kind: 'card', width: 1400, height: 900, print: { x: 120, y: 120, w: 1160, h: 660 }, baseColor: '#ffffff' },
-  { id: 'custom', name: 'Plantilla personalizada (PNG/WebP)', kind: 'custom', width: 1400, height: 1000, print: { x: 350, y: 200, w: 700, h: 600 }, baseColor: '#ffffff' },
+  { id: 'custom', name: 'Plantilla personalizada (PNG/WebP/SVG)', kind: 'custom', width: 1400, height: 1000, print: { x: 350, y: 200, w: 700, h: 600 }, baseColor: '#ffffff' },
 ]
 
 function clamp(n: number, min: number, max: number) { return Math.max(min, Math.min(max, n)) }
@@ -579,9 +579,9 @@ export default function Mockup() {
 
           {templateId === 'custom' && (
             <div className="field">
-              <label>Subir plantilla (PNG/WebP/JPG)</label>
-              <input type="file" accept="image/png,image/webp,image/jpeg" onChange={(e)=>onCustomTemplateFile(e.target.files?.[0])} />
-              <div className="hint">Puedes usar una plantilla de mockup de tu PC y definir el área de impresión.</div>
+              <label>Subir plantilla (PNG/WebP/JPG/SVG)</label>
+              <input type="file" accept="image/png,image/webp,image/jpeg,image/svg+xml,.svg" onChange={(e)=>onCustomTemplateFile(e.target.files?.[0])} />
+              <div className="hint">Puedes usar una plantilla de mockup real (foto PNG/WebP) o un SVG. Luego defines el área de impresión y colocas el diseño.</div>
             </div>
           )}
 
