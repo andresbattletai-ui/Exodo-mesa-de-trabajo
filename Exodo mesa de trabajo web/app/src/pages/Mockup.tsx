@@ -71,11 +71,10 @@ export default function Mockup() {
   const [builtinTemplateImg, setBuiltinTemplateImg] = useState<HTMLImageElement | null>(null)
   const [useTemplateImage, setUseTemplateImage] = useState(false)
 
-  // 3d-ish controls
+  // 3d controls
   const [rotY, setRotY] = useState(-18)
   const [rotX, setRotX] = useState(8)
   const [rotZ, setRotZ] = useState(0)
-  const [perspective3d, setPerspective3d] = useState(1200)
 
   const [exportPng, setExportPng] = useState<string | null>(null)
   const [exportScale, setExportScale] = useState<1 | 2>(2)
@@ -701,8 +700,7 @@ export default function Mockup() {
               <div className="field"><label>Rotación Y: {rotY}°</label><input type="range" min={-45} max={45} value={rotY} onChange={(e)=>setRotY(+e.target.value)} /></div>
               <div className="field"><label>Rotación X: {rotX}°</label><input type="range" min={-25} max={25} value={rotX} onChange={(e)=>setRotX(+e.target.value)} /></div>
               <div className="field"><label>Rotación Z: {rotZ}°</label><input type="range" min={-20} max={20} value={rotZ} onChange={(e)=>setRotZ(+e.target.value)} /></div>
-              <div className="field"><label>Perspectiva 3D: {perspective3d}px</label><input type="range" min={600} max={2200} value={perspective3d} onChange={(e)=>setPerspective3d(+e.target.value)} /></div>
-              <div className="notice">Vista 3D previa para presentación. Para mockup 3D real con modelo GLB (Three.js) se puede agregar como siguiente fase; esta vista ya permite presentar el resultado con profundidad.</div>
+              <div className="notice">Vista 3D real en navegador (Three.js/WebGL). Ajusta rotación para presentación. La descarga principal usa el render 2D en alta calidad (sin guía).</div>
             </>
           )}
 
@@ -740,16 +738,12 @@ export default function Mockup() {
               </div>
             ) : (
               <div style={{display:'flex', flexDirection:'column', gap:16, alignItems:'center'}}>
-                <div style={{display:'flex', justifyContent:'center', alignItems:'center', minHeight: 460, perspective: perspective3d, width:'100%'}}>
-                  <div style={{ transform: `rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`, transformStyle:'preserve-3d', transition:'transform .12s linear' }}>
-                    {exportPng ? (
-                      <img src={exportPng} alt="Mockup 3D preview" style={{ width:'min(920px, 100%)', maxHeight:'68vh', borderRadius:16, boxShadow:'0 35px 80px rgba(0,0,0,.45)'}} />
-                    ) : (
-                      <div className="empty" style={{padding:40}}>Sube un diseño para ver el mockup.</div>
-                    )}
-                  </div>
-                </div>
-                <div className="small muted">La exportación PNG sale en alta calidad (sin guía). Cambia a 2D para arrastrar el diseño.</div>
+                {exportPng ? (
+                  <Mockup3D imageUrl={exportPng} templateId={templateId} rotX={rotX} rotY={rotY} rotZ={rotZ} />
+                ) : (
+                  <div className="empty" style={{padding:40}}>Sube un diseño para ver el mockup.</div>
+                )}
+                <div className="small muted">Vista 3D real (Three.js/WebGL). Cambia a 2D para arrastrar el diseño con precisión. La descarga principal usa el render 2D en alta calidad.</div>
                 <canvas ref={hiddenCanvasRef} style={{ display:'none' }} />
               </div>
             )}
