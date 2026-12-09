@@ -59,12 +59,9 @@ git push -u origin main
 ## Estructura
 ```text
 app/                 # frontend (Vercel root)
-  src/pages/         # Home, Mesa, Bot, tools
+  src/pages/         # Home, Mesa, Mockups, Bot, tools
   src/components/    # UI reutilizable
-  src/tools/         # lógica de herramientas (cliente)
   src/lib/           # firebase, utilidades imagen
-functions/           # (opcional) Cloud Functions para IA pesada
-workers/             # (opcional) worker Python (Real-ESRGAN/SAM)
 firebase.json
 firestore.rules
 storage.rules

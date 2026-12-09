@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 
 const tools = [
   { to: '/mesa', icon: '▦', title: 'Mesa de trabajo', desc: 'Armá pliegos DTF: capas, medidas, bobina, ordenar y exportar PNG 300 DPI.', tag: 'GRATIS' },
+  { to: '/mockups', icon: '◧', title: 'Mockups 2D / 3D', desc: 'Mockups de franelas, oversize, tazas, tote bags y tarjetas. Coloca diseño, cambia color y fondo, exporta PNG.', tag: 'NUEVO' },
   { to: '/tools/quitar-fondo', icon: '✂', title: 'Quitar fondo', desc: 'Elimina el fondo de una imagen con IA en el navegador. Exporta PNG transparente.', tag: 'IA' },
   { to: '/tools/upscale', icon: '⬆', title: 'Ampliar / Super resolución', desc: 'Escala x2/x4 y mejora nitidez para impresión DTF.', tag: 'IA' },
   { to: '/tools/semitono', icon: '◍', title: 'Semitono DTF', desc: 'Halftone por tamaño/ángulo/forma. Ideal para degradados y camisetas.', tag: 'PRO' },

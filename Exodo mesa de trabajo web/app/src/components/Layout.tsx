@@ -62,6 +62,7 @@ export default function Layout() {
             <div className="nav-label">TALLER</div>
             <NavLink to="/" end>Inicio</NavLink>
             <NavLink to="/mesa">Mesa de trabajo</NavLink>
+            <NavLink to="/mockups">Mockups 2D / 3D <span className="pill free">NUEVO</span></NavLink>
             <NavLink to="/bot">Bot asistente</NavLink>
             <NavLink to="/mis-disenos">Mis diseños</NavLink>
           </div>

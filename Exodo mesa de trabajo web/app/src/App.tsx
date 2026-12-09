@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import Home from './pages/Home'
 import Mesa from './pages/Mesa'
@@ -14,6 +14,7 @@ import Vectorize from './pages/tools/Vectorize'
 import Gangsheet from './pages/tools/Gangsheet'
 import SemiTransparency from './pages/tools/SemiTransparency'
 import ImageTools from './pages/tools/ImageTools'
+import Mockup from './pages/Mockup'
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/app" element={<Home />} />
         <Route path="/mesa" element={<Mesa />} />
+        <Route path="/mockups" element={<Mockup />} />
         <Route path="/bot" element={<Bot />} />
         <Route path="/mis-disenos" element={<Designs />} />
         <Route path="/ajustes" element={<Settings />} />
