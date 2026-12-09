@@ -49,8 +49,12 @@ export default function Mockup() {
   const [posY, setPosY] = useState(0)
   const [scalePct, setScalePct] = useState(100)
   const [rotation, setRotation] = useState(0)
-  const [opacity, setOpacity] = useState(100)
-  const [blendMode, setBlendMode] = useState<BlendMode>('multiply')
+  const [opacity, setOpacity] = useState(95)
+  const [blendMode, setBlendMode] = useState<BlendMode>('source-over')
+  const [fabricShadows, setFabricShadows] = useState(55)
+  const [fabricHighlights, setFabricHighlights] = useState(18)
+  const [fabricGrain, setFabricGrain] = useState(10)
+  const [printBlur, setPrintBlur] = useState(0.4)
 
   // warp/perspective
   const [warpMode, setWarpMode] = useState<WarpMode>('none')
@@ -407,8 +411,10 @@ export default function Mockup() {
     ctx.transform(1, Math.tan(sy), Math.tan(sx), 1, 0, 0)
     ctx.globalAlpha = opacity/100
     ctx.globalCompositeOperation = blendMode
+    ctx.filter = printBlur > 0 ? `blur(${printBlur}px)` : 'none'
     // draw around center
     drawImageWithWarp(ctx, designImg, { x: -rect.w/2, y: -rect.h/2, w: rect.w, h: rect.h })
+    ctx.filter = 'none'
     ctx.restore()
   }
 
@@ -420,6 +426,90 @@ export default function Mockup() {
     roundedRect(ctx, print.x, print.y, print.w, print.h, 10)
     ctx.stroke()
     ctx.restore()
+  }
+
+  function applyFabricRealism(ctx: CanvasRenderingContext2D, print: PrintArea, baseCtxSource: CanvasRenderingContext2D, scale = 1) {
+    // Uses the already-drawn template image as luminance source to "embed" the design into fabric folds.
+    if (fabricShadows <= 0 && fabricHighlights <= 0 && fabricGrain <= 0) return
+    const x = Math.max(0, Math.floor(print.x * scale))
+    const y = Math.max(0, Math.floor(print.y * scale))
+    const w = Math.min(Math.floor(ctx.canvas.width - x), Math.ceil(print.w * scale))
+    const h = Math.min(Math.floor(ctx.canvas.height - y), Math.ceil(print.h * scale))
+    if (w <= 2 || h <= 2) return
+
+    // Shadows (multiply dark folds from base image)
+    if (fabricShadows > 0) {
+      ctx.save()
+      ctx.beginPath()
+      const r = 10 * scale
+      const rr = Math.min(r, (print.w*scale)/2, (print.h*scale)/2)
+      const rx = print.x * scale, ry = print.y * scale, rw = print.w * scale, rh = print.h * scale
+      ctx.moveTo(rx+rr, ry)
+      ctx.arcTo(rx+rw, ry, rx+rw, ry+rh, rr)
+      ctx.arcTo(rx+rw, ry+rh, rx, ry+rh, rr)
+      ctx.arcTo(rx, ry+rh, rx, ry, rr)
+      ctx.arcTo(rx, ry, rx+rw, ry, rr)
+      ctx.closePath()
+      ctx.clip()
+      ctx.globalAlpha = Math.min(0.9, fabricShadows / 100)
+      ctx.globalCompositeOperation = 'multiply'
+      ctx.filter = 'grayscale(100%) contrast(120%)'
+      ctx.drawImage(baseCtxSource.canvas, x, y, w, h, x, y, w, h)
+      ctx.filter = 'none'
+      ctx.restore()
+    }
+
+    // Highlights (screen light parts subtly)
+    if (fabricHighlights > 0) {
+      ctx.save()
+      ctx.beginPath()
+      const r = 10 * scale
+      const rr = Math.min(r, (print.w*scale)/2, (print.h*scale)/2)
+      const rx = print.x * scale, ry = print.y * scale, rw = print.w * scale, rh = print.h * scale
+      ctx.moveTo(rx+rr, ry)
+      ctx.arcTo(rx+rw, ry, rx+rw, ry+rh, rr)
+      ctx.arcTo(rx+rw, ry+rh, rx, ry+rh, rr)
+      ctx.arcTo(rx, ry+rh, rx, ry, rr)
+      ctx.arcTo(rx, ry, rx+rw, ry, rr)
+      ctx.closePath()
+      ctx.clip()
+      ctx.globalAlpha = Math.min(0.6, fabricHighlights / 100)
+      ctx.globalCompositeOperation = 'screen'
+      ctx.filter = 'grayscale(100%) brightness(135%) contrast(110%)'
+      ctx.drawImage(baseCtxSource.canvas, x, y, w, h, x, y, w, h)
+      ctx.filter = 'none'
+      ctx.restore()
+    }
+
+    // Grain/noise to reduce "sticker" look
+    if (fabricGrain > 0) {
+      const noise = document.createElement('canvas')
+      noise.width = Math.max(60, Math.floor(w / 3))
+      noise.height = Math.max(60, Math.floor(h / 3))
+      const nctx = noise.getContext('2d')!
+      const img = nctx.createImageData(noise.width, noise.height)
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.floor(Math.random() * 255)
+        img.data[i] = v; img.data[i+1] = v; img.data[i+2] = v; img.data[i+3] = 255
+      }
+      nctx.putImageData(img, 0, 0)
+      ctx.save()
+      ctx.beginPath()
+      const r = 10 * scale
+      const rr = Math.min(r, (print.w*scale)/2, (print.h*scale)/2)
+      const rx = print.x * scale, ry = print.y * scale, rw = print.w * scale, rh = print.h * scale
+      ctx.moveTo(rx+rr, ry)
+      ctx.arcTo(rx+rw, ry, rx+rw, ry+rh, rr)
+      ctx.arcTo(rx+rw, ry+rh, rx, ry+rh, rr)
+      ctx.arcTo(rx, ry+rh, rx, ry, rr)
+      ctx.arcTo(rx, ry, rx+rw, ry, rr)
+      ctx.closePath()
+      ctx.clip()
+      ctx.globalAlpha = Math.min(0.22, fabricGrain / 180)
+      ctx.globalCompositeOperation = 'soft-light'
+      ctx.drawImage(noise, x, y, w, h)
+      ctx.restore()
+    }
   }
 
   function render() {
@@ -447,7 +537,15 @@ export default function Mockup() {
       print = drawCustomTemplate(ctx, tpl).print
     }
 
+    // snapshot base for fabric realism (shadows/highlights from the mockup image)
+    const baseSnap = document.createElement('canvas')
+    baseSnap.width = c.width
+    baseSnap.height = c.height
+    const baseSnapCtx = baseSnap.getContext('2d')!
+    baseSnapCtx.drawImage(c, 0, 0)
+
     drawDesign(ctx, print)
+    applyFabricRealism(ctx, print, baseSnapCtx, 1)
 
     if (shadow > 0) {
       ctx.save()
@@ -467,7 +565,7 @@ export default function Mockup() {
     }
   }
 
-  useEffect(() => { render() }, [tpl.id, tpl.width, tpl.height, tpl.print.x, tpl.print.y, tpl.print.w, tpl.print.h, designImg, posX,posY,scalePct,rotation,opacity,blendMode,warpMode,perspective,curve,skewX,skewY,productColor,shadow,bgKind,bgColor,bgGradientA,bgGradientB,bgImage,mode,showPrintArea,customTemplateImg,useTemplateImage,builtinTemplateImg]) // eslint-disable-line
+  useEffect(() => { render() }, [tpl.id, tpl.width, tpl.height, tpl.print.x, tpl.print.y, tpl.print.w, tpl.print.h, designImg, posX,posY,scalePct,rotation,opacity,blendMode,warpMode,perspective,curve,skewX,skewY,productColor,shadow,bgKind,bgColor,bgGradientA,bgGradientB,bgImage,mode,showPrintArea,customTemplateImg,useTemplateImage,builtinTemplateImg,fabricShadows,fabricHighlights,fabricGrain,printBlur]) // eslint-disable-line
 
   function getCanvasPoint(e: ReactPointerEvent<HTMLCanvasElement>) {
     const c = getCanvas()!
@@ -526,7 +624,14 @@ export default function Mockup() {
       print = drawCustomTemplate(ctx, tpl).print
     }
 
+    const baseSnap = document.createElement('canvas')
+    baseSnap.width = out.width
+    baseSnap.height = out.height
+    const baseSnapCtx = baseSnap.getContext('2d')!
+    baseSnapCtx.drawImage(out, 0, 0)
+
     drawDesign(ctx, print)
+    applyFabricRealism(ctx, print, baseSnapCtx, scale)
 
     if (shadow > 0) {
       ctx.save()
@@ -609,11 +714,22 @@ export default function Mockup() {
           <div className="field">
             <label>Modo de mezcla</label>
             <select value={blendMode} onChange={(e)=>setBlendMode(e.target.value as BlendMode)}>
-              <option value="source-over">Normal</option>
-              <option value="multiply">Multiply (se integra mejor)</option>
+              <option value="source-over">Normal (realista con sombras de tela)</option>
+              <option value="multiply">Multiply (tintas oscuras)</option>
               <option value="screen">Screen</option>
               <option value="overlay">Overlay</option>
             </select>
+          </div>
+
+          <div className="divider" />
+          <h3>Realismo de tela (para foto)</h3>
+          <div className="field"><label>Sombras de tela: {fabricShadows}%</label><input type="range" min={0} max={100} value={fabricShadows} onChange={(e)=>setFabricShadows(+e.target.value)} /></div>
+          <div className="field"><label>Luces de tela: {fabricHighlights}%</label><input type="range" min={0} max={100} value={fabricHighlights} onChange={(e)=>setFabricHighlights(+e.target.value)} /></div>
+          <div className="field"><label>Textura/grano: {fabricGrain}%</label><input type="range" min={0} max={40} value={fabricGrain} onChange={(e)=>setFabricGrain(+e.target.value)} /></div>
+          <div className="field"><label>Suavizado de impresión: {printBlur.toFixed(1)} px</label><input type="range" min={0} max={2} step={0.1} value={printBlur} onChange={(e)=>setPrintBlur(+e.target.value)} /></div>
+          <div className="row" style={{marginBottom:8}}>
+            <button className="btn ghost" onClick={() => { setBlendMode('source-over'); setOpacity(95); setFabricShadows(55); setFabricHighlights(18); setFabricGrain(10); setPrintBlur(0.4); }}>Preset realista</button>
+            <button className="btn ghost" onClick={() => { setBlendMode('multiply'); setOpacity(100); setFabricShadows(20); setFabricHighlights(0); setFabricGrain(0); setPrintBlur(0); }}>Preset tinta</button>
           </div>
 
           <div className="divider" />
