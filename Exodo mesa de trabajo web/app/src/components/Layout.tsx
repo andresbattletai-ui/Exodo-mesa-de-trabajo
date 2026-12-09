@@ -18,16 +18,19 @@ const toolLinks = [
 export default function Layout() {
   const { user, ready } = useAuth()
   const [open, setOpen] = useState(false)
-  const [installPrompt, setInstallPrompt] = useState<any>(null)
+  const [installPrompt, setInstallPrompt] = useState<(Event & { prompt: () => Promise<void>; userChoice: Promise<unknown> }) | null>(null)
   const [installed, setInstalled] = useState(() => {
     if (typeof window === 'undefined') return false
-    return window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true
+    return window.matchMedia('(display-mode: standalone)').matches || (window.navigator as Navigator & { standalone?: boolean }).standalone === true
   })
   const location = useLocation()
 
   useEffect(() => { setOpen(false) }, [location.pathname])
   useEffect(() => {
-    const onBefore = (e: any) => { e.preventDefault(); setInstallPrompt(e) }
+    const onBefore = (e: Event) => {
+      e.preventDefault()
+      setInstallPrompt(e as Event & { prompt: () => Promise<void>; userChoice: Promise<unknown> })
+    }
     const onInstalled = () => { setInstalled(true); setInstallPrompt(null) }
     window.addEventListener('beforeinstallprompt', onBefore)
     window.addEventListener('appinstalled', onInstalled)

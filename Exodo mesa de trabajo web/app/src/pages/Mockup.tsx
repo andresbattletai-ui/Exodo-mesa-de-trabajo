@@ -1,28 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { ToolShell } from '../components/ToolShell'
-import { downloadDataUrl, fileToImage } from '../lib/image'
+import { downloadDataUrl, fileToImage, loadImage } from '../lib/image'
 import { useStore } from '../lib/store'
 
-type TemplateId = 'tee' | 'oversize' | 'mug' | 'totebag' | 'card'
+type TemplateId = 'tee' | 'oversize' | 'mug' | 'totebag' | 'card' | 'custom'
 type Mode = '2d' | '3d'
 type BgKind = 'studio' | 'color' | 'gradient' | 'image'
+type WarpMode = 'none' | 'perspective' | 'cylinder'
+type BlendMode = 'source-over' | 'multiply' | 'screen' | 'overlay'
 
+type PrintArea = { x: number; y: number; w: number; h: number }
 type Template = {
   id: TemplateId
   name: string
-  kind: 'garment' | 'mug' | 'bag' | 'card'
+  kind: 'garment' | 'mug' | 'bag' | 'card' | 'custom'
   width: number
   height: number
-  print: { x: number; y: number; w: number; h: number }
+  print: PrintArea
   baseColor: string
+  imageSrc?: string
 }
 
 const TEMPLATES: Template[] = [
-  { id: 'tee', name: 'Franela', kind: 'garment', width: 1200, height: 1200, print: { x: 430, y: 320, w: 340, h: 420 }, baseColor: '#f3f4f6' },
-  { id: 'oversize', name: 'Franela oversize', kind: 'garment', width: 1200, height: 1200, print: { x: 410, y: 330, w: 380, h: 450 }, baseColor: '#e5e7eb' },
+  { id: 'tee', name: 'Franela (editable)', kind: 'garment', width: 1200, height: 1200, print: { x: 430, y: 320, w: 340, h: 420 }, baseColor: '#f3f4f6', imageSrc: '/mockups/tee-base.svg' },
+  { id: 'oversize', name: 'Franela oversize (editable)', kind: 'garment', width: 1200, height: 1200, print: { x: 410, y: 330, w: 380, h: 450 }, baseColor: '#e5e7eb', imageSrc: '/mockups/oversize-base.svg' },
   { id: 'mug', name: 'Taza', kind: 'mug', width: 1200, height: 900, print: { x: 360, y: 280, w: 420, h: 260 }, baseColor: '#ffffff' },
-  { id: 'totebag', name: 'Tote bag', kind: 'bag', width: 1200, height: 1200, print: { x: 420, y: 470, w: 360, h: 360 }, baseColor: '#efe7d8' },
+  { id: 'totebag', name: 'Tote bag (editable)', kind: 'bag', width: 1200, height: 1200, print: { x: 420, y: 470, w: 360, h: 360 }, baseColor: '#efe7d8', imageSrc: '/mockups/tote-base.svg' },
   { id: 'card', name: 'Tarjeta de presentación', kind: 'card', width: 1400, height: 900, print: { x: 120, y: 120, w: 1160, h: 660 }, baseColor: '#ffffff' },
+  { id: 'custom', name: 'Plantilla personalizada (PNG/WebP)', kind: 'custom', width: 1400, height: 1000, print: { x: 350, y: 200, w: 700, h: 600 }, baseColor: '#ffffff' },
 ]
 
 function clamp(n: number, min: number, max: number) { return Math.max(min, Math.min(max, n)) }
@@ -40,6 +46,14 @@ export default function Mockup() {
   const [scalePct, setScalePct] = useState(100)
   const [rotation, setRotation] = useState(0)
   const [opacity, setOpacity] = useState(100)
+  const [blendMode, setBlendMode] = useState<BlendMode>('source-over')
+
+  // warp/perspective
+  const [warpMode, setWarpMode] = useState<WarpMode>('none')
+  const [perspective, setPerspective] = useState(18) // -60..60 (top narrower/bottom wider)
+  const [curve, setCurve] = useState(35) // 0..100 cylinder
+  const [skewX, setSkewX] = useState(0)
+  const [skewY, setSkewY] = useState(0)
 
   // mockup style
   const [productColor, setProductColor] = useState(TEMPLATES[0].baseColor)
@@ -50,12 +64,21 @@ export default function Mockup() {
   const [bgGradientB, setBgGradientB] = useState('#2b313b')
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null)
 
+  // custom template
+  const [customTemplateImg, setCustomTemplateImg] = useState<HTMLImageElement | null>(null)
+  const [customPrint, setCustomPrint] = useState<PrintArea>({ x: 350, y: 200, w: 700, h: 600 })
+  const [showPrintArea, setShowPrintArea] = useState(true)
+  const [builtinTemplateImg, setBuiltinTemplateImg] = useState<HTMLImageElement | null>(null)
+  const [useTemplateImage, setUseTemplateImage] = useState(false)
+
   // 3d-ish controls
   const [rotY, setRotY] = useState(-18)
   const [rotX, setRotX] = useState(8)
+  const [rotZ, setRotZ] = useState(0)
+  const [perspective3d, setPerspective3d] = useState(1200)
 
   const [exportPng, setExportPng] = useState<string | null>(null)
-
+  const [exportScale, setExportScale] = useState<1 | 2>(2)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hiddenCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -63,18 +86,51 @@ export default function Mockup() {
 
   function getCanvas() { return canvasRef.current || hiddenCanvasRef.current }
 
-  const tpl = useMemo(() => TEMPLATES.find(t => t.id === templateId)!, [templateId])
+  const baseTpl = useMemo(() => TEMPLATES.find(t => t.id === templateId)!, [templateId])
+  const tpl = useMemo(() => {
+    if (templateId !== 'custom') return baseTpl
+    if (customTemplateImg) {
+      return { ...baseTpl, width: customTemplateImg.naturalWidth, height: customTemplateImg.naturalHeight, print: customPrint }
+    }
+    return { ...baseTpl, print: customPrint }
+  }, [baseTpl, templateId, customTemplateImg, customPrint])
 
-  useEffect(() => { setProductColor(tpl.baseColor) }, [tpl.id, tpl.baseColor])
+  useEffect(() => { setProductColor(baseTpl.baseColor) }, [baseTpl.id, baseTpl.baseColor])
+
+  // load built-in template image when available
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      if (!baseTpl.imageSrc) { setBuiltinTemplateImg(null); return }
+      try {
+        const img = await loadImage(baseTpl.imageSrc)
+        if (!cancelled) setBuiltinTemplateImg(img)
+      } catch {
+        if (!cancelled) setBuiltinTemplateImg(null)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [baseTpl.imageSrc])
+
+  // defaults per template
+  useEffect(() => {
+    if (templateId === 'mug') { setWarpMode('cylinder'); setCurve(35); setPerspective(0); setSkewX(0); setSkewY(0) }
+    else if (templateId === 'card') { setWarpMode('perspective'); setPerspective(8); setCurve(0); setSkewX(0); setSkewY(0) }
+    else { setWarpMode('none'); setPerspective(0); setCurve(0); setSkewX(0); setSkewY(0) }
+  }, [templateId])
 
   async function onDesignFile(file?: File) {
     if (!file) return
     const dataUrl = await fileToImage(file)
     setDesignImg(dataUrl.img)
     setDesignName(file.name.replace(/\.[^.]+$/, '') || 'diseno')
-    // auto-fit
-    const p = tpl.print
-    const s = Math.min(p.w / dataUrl.img.naturalWidth, p.h / dataUrl.img.naturalHeight) * 100
+    const print = templateId === 'custom' ? customPrint : (TEMPLATES.find(t=>t.id===templateId)?.print || tpl.print)
+    fitDesignToPrint(dataUrl.img, print)
+  }
+
+  function fitDesignToPrint(image: HTMLImageElement, print: PrintArea) {
+    const s = Math.min(print.w / image.naturalWidth, print.h / image.naturalHeight) * 100
     setScalePct(clamp(Math.round(s * 100) / 100, 5, 300))
     setPosX(0); setPosY(0); setRotation(0); setOpacity(100)
   }
@@ -85,24 +141,35 @@ export default function Mockup() {
     setBgImage(r.img); setBgKind('image')
   }
 
+  async function onCustomTemplateFile(file?: File) {
+    if (!file) return
+    const r = await fileToImage(file)
+    setCustomTemplateImg(r.img)
+    setTemplateId('custom')
+    const w = r.img.naturalWidth
+    const h = r.img.naturalHeight
+    const print = { x: Math.round(w * 0.25), y: Math.round(h * 0.2), w: Math.round(w * 0.5), h: Math.round(h * 0.55) }
+    setCustomPrint(print)
+    if (designImg) fitDesignToPrint(designImg, print)
+  }
+
   function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number) {
-    if (bgKind === 'color') {
-      ctx.fillStyle = bgColor; ctx.fillRect(0,0,w,h); return
-    }
+    if (bgKind === 'color') { ctx.fillStyle = bgColor; ctx.fillRect(0,0,w,h); return }
     if (bgKind === 'gradient') {
       const g = ctx.createLinearGradient(0,0,w,h)
       g.addColorStop(0, bgGradientA); g.addColorStop(1, bgGradientB)
       ctx.fillStyle = g; ctx.fillRect(0,0,w,h); return
     }
     if (bgKind === 'image' && bgImage) {
-      // cover
       const ratio = Math.max(w / bgImage.naturalWidth, h / bgImage.naturalHeight)
       const dw = bgImage.naturalWidth * ratio
       const dh = bgImage.naturalHeight * ratio
       ctx.drawImage(bgImage, (w-dw)/2, (h-dh)/2, dw, dh)
+      // soft overlay for readability
+      ctx.fillStyle = 'rgba(0,0,0,0.08)'
+      ctx.fillRect(0,0,w,h)
       return
     }
-    // studio
     const g = ctx.createRadialGradient(w*0.5, h*0.2, 80, w*0.5, h*0.5, w*0.7)
     g.addColorStop(0, '#3a3f47'); g.addColorStop(1, '#14161a')
     ctx.fillStyle = g; ctx.fillRect(0,0,w,h)
@@ -119,22 +186,29 @@ export default function Mockup() {
     ctx.closePath()
   }
 
+  function shade(hex:string, amt:number) {
+    const h = hex.replace('#','')
+    const full = h.length===3 ? h.split('').map(c=>c+c).join('') : h
+    const num = parseInt(full || 'ffffff',16)
+    const r = clamp(((num>>16)&255) + amt*2.55, 0, 255)
+    const g = clamp(((num>>8)&255) + amt*2.55, 0, 255)
+    const b = clamp((num&255) + amt*2.55, 0, 255)
+    return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`
+  }
+
   function drawGarment(ctx: CanvasRenderingContext2D, t: Template) {
     const cx = t.width/2
     const bodyY = 220
-    const bodyW = t.kind==='garment' && t.id==='oversize' ? 760 : 700
+    const bodyW = t.id==='oversize' ? 760 : 700
     const bodyH = 760
     const bodyX = cx - bodyW/2
     const shoulderY = bodyY + 40
     const sleeveW = t.id==='oversize' ? 210 : 170
     const sleeveH = 260
 
-    // shadow
     ctx.save()
     ctx.fillStyle = 'rgba(0,0,0,0.25)'
-    ctx.beginPath()
-    ctx.ellipse(cx, 1030, bodyW*0.42, 50, 0, 0, Math.PI*2)
-    ctx.fill()
+    ctx.beginPath(); ctx.ellipse(cx, 1030, bodyW*0.42, 50, 0, 0, Math.PI*2); ctx.fill()
     ctx.restore()
 
     ctx.save()
@@ -142,11 +216,9 @@ export default function Mockup() {
     ctx.strokeStyle = 'rgba(0,0,0,0.18)'
     ctx.lineWidth = 4
 
-    // body
     roundedRect(ctx, bodyX, shoulderY, bodyW, bodyH, 40)
     ctx.fill(); ctx.stroke()
 
-    // sleeves
     ctx.beginPath()
     ctx.moveTo(bodyX, shoulderY+30)
     ctx.lineTo(bodyX - sleeveW, shoulderY + 140)
@@ -161,18 +233,12 @@ export default function Mockup() {
     ctx.lineTo(bodyX + bodyW - 40, shoulderY + 260)
     ctx.closePath(); ctx.fill(); ctx.stroke()
 
-    // collar
-    ctx.beginPath()
-    ctx.ellipse(cx, shoulderY+8, 95, 42, 0, 0, Math.PI*2)
+    ctx.beginPath(); ctx.ellipse(cx, shoulderY+8, 95, 42, 0, 0, Math.PI*2)
     ctx.fillStyle = shade(productColor, -10); ctx.fill(); ctx.stroke()
-
-    ctx.beginPath()
-    ctx.ellipse(cx, shoulderY+18, 70, 28, 0, 0, Math.PI*2)
+    ctx.beginPath(); ctx.ellipse(cx, shoulderY+18, 70, 28, 0, 0, Math.PI*2)
     ctx.fillStyle = shade(productColor, -22); ctx.fill()
 
-    // folds
-    ctx.strokeStyle = 'rgba(0,0,0,0.08)'
-    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 3
     ctx.beginPath(); ctx.moveTo(cx, shoulderY+70); ctx.lineTo(cx, shoulderY+bodyH-20); ctx.stroke()
     ctx.beginPath(); ctx.moveTo(bodyX+70, shoulderY+280); ctx.quadraticCurveTo(bodyX+120, shoulderY+420, bodyX+80, shoulderY+620); ctx.stroke()
     ctx.beginPath(); ctx.moveTo(bodyX+bodyW-70, shoulderY+280); ctx.quadraticCurveTo(bodyX+bodyW-120, shoulderY+420, bodyX+bodyW-80, shoulderY+620); ctx.stroke()
@@ -183,27 +249,23 @@ export default function Mockup() {
 
   function drawMug(ctx: CanvasRenderingContext2D, t: Template) {
     const x=300,y=220,w=430,h=420
-    // shadow
     ctx.fillStyle='rgba(0,0,0,.25)'
     ctx.beginPath(); ctx.ellipse(520,700,260,45,0,0,Math.PI*2); ctx.fill()
-    // handle
+
     ctx.save()
     ctx.strokeStyle = shade(productColor,-30); ctx.lineWidth=38; ctx.lineCap='round'
     ctx.beginPath(); ctx.arc(x+w+40, y+h/2, 110, -Math.PI/2+0.4, Math.PI/2-0.4); ctx.stroke()
     ctx.strokeStyle='rgba(0,0,0,.12)'; ctx.lineWidth=4; ctx.stroke()
     ctx.restore()
-    // cup
+
     ctx.save()
     roundedRect(ctx,x,y,w,h,28)
     ctx.fillStyle=productColor; ctx.fill()
     ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=4; ctx.stroke()
-    // top rim
     ctx.beginPath(); ctx.ellipse(x+w/2, y+10, w/2-6, 28, 0, 0, Math.PI*2)
     ctx.fillStyle=shade(productColor,6); ctx.fill(); ctx.stroke()
-    // inner
     ctx.beginPath(); ctx.ellipse(x+w/2, y+14, w/2-34, 16, 0, 0, Math.PI*2)
     ctx.fillStyle='#d6d8dc'; ctx.fill()
-    // highlight
     const g = ctx.createLinearGradient(x,y,x+w,y)
     g.addColorStop(0,'rgba(255,255,255,.0)')
     g.addColorStop(0.2,'rgba(255,255,255,.25)')
@@ -217,13 +279,10 @@ export default function Mockup() {
   function drawBag(ctx: CanvasRenderingContext2D, t: Template) {
     const x=340,y=260,w=520,h=620
     ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(600,940,260,45,0,0,Math.PI*2); ctx.fill()
-    // handles
     ctx.strokeStyle = shade(productColor,-25); ctx.lineWidth=22; ctx.lineCap='round'
     ctx.beginPath(); ctx.moveTo(500,y); ctx.quadraticCurveTo(470,120,560,120); ctx.quadraticCurveTo(650,120,620,y); ctx.stroke()
     ctx.beginPath(); ctx.moveTo(580,y); ctx.quadraticCurveTo(560,140,640,140); ctx.quadraticCurveTo(720,140,700,y); ctx.stroke()
-    // bag
     ctx.save(); roundedRect(ctx,x,y,w,h,18); ctx.fillStyle=productColor; ctx.fill(); ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=4; ctx.stroke()
-    // texture lines
     ctx.strokeStyle='rgba(0,0,0,.04)'; ctx.lineWidth=2
     for(let i=0;i<30;i++){ ctx.beginPath(); ctx.moveTo(x+20+i*16,y+20); ctx.lineTo(x-80+i*16,y+h-20); ctx.stroke() }
     ctx.restore()
@@ -240,40 +299,119 @@ export default function Mockup() {
     return { print: t.print }
   }
 
-  function shade(hex:string, amt:number) {
-    // amt -100..100
-    const h = hex.replace('#','')
-    const full = h.length===3 ? h.split('').map(c=>c+c).join('') : h
-    const num = parseInt(full,16)
-    const r = clamp(((num>>16)&255) + amt*2.55, 0, 255)
-    const g = clamp(((num>>8)&255) + amt*2.55, 0, 255)
-    const b = clamp((num&255) + amt*2.55, 0, 255)
-    return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`
+  function drawCustomTemplate(ctx: CanvasRenderingContext2D, t: Template) {
+    if (customTemplateImg) {
+      ctx.drawImage(customTemplateImg, 0, 0, t.width, t.height)
+    } else {
+      // placeholder frame
+      ctx.save()
+      ctx.fillStyle = '#1a1d22'
+      roundedRect(ctx, 80, 80, t.width-160, t.height-160, 24)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(215,255,63,0.25)'
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.fillStyle = '#aeb4bf'
+      ctx.font = '28px Space Grotesk, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('Sube una plantilla PNG/WebP personalizada', t.width/2, t.height/2 - 10)
+      ctx.font = '18px Space Grotesk, sans-serif'
+      ctx.fillText('Luego ajusta el área de impresión y coloca tu diseño.', t.width/2, t.height/2 + 28)
+      ctx.restore()
+    }
+    return { print: t.print }
   }
 
-  function drawDesign(ctx: CanvasRenderingContext2D, print: {x:number;y:number;w:number;h:number}, _showGuide = false) {
-    if (!designImg) return
+  function drawBuiltinTemplateImage(ctx: CanvasRenderingContext2D, t: Template) {
+    if (!builtinTemplateImg) return null
+    // draw image covering canvas
+    ctx.drawImage(builtinTemplateImg, 0, 0, t.width, t.height)
+    return { print: t.print }
+  }
+
+  function getDesignRect(print: PrintArea) {
+    if (!designImg) return { x: 0, y: 0, w: 0, h: 0 }
     const baseScale = Math.min(print.w / designImg.naturalWidth, print.h / designImg.naturalHeight)
     const s = baseScale * (scalePct/100)
     const dw = designImg.naturalWidth * s
     const dh = designImg.naturalHeight * s
     const cx = print.x + print.w/2 + posX
     const cy = print.y + print.h/2 + posY
+    return { x: cx - dw/2, y: cy - dh/2, w: dw, h: dh }
+  }
 
+  function drawImageWithWarp(ctx: CanvasRenderingContext2D, img: HTMLImageElement, dest: {x:number;y:number;w:number;h:number}) {
+    const { x, y, w, h } = dest
+    if (warpMode === 'none') {
+      ctx.drawImage(img, x, y, w, h)
+      return
+    }
+
+    if (warpMode === 'cylinder') {
+      // vertical slices with a subtle cylindrical squeeze
+      const slices = Math.max(40, Math.min(180, Math.round(w / 6)))
+      const strength = clamp(curve, 0, 100) / 100
+      for (let i = 0; i < slices; i++) {
+        const t0 = i / slices
+        const t1 = (i + 1) / slices
+        const sx = t0 * img.naturalWidth
+        const sw = Math.max(1, (t1 - t0) * img.naturalWidth)
+        const dx = x + t0 * w
+        const dw = (t1 - t0) * w
+
+        // normalize -1..1 across width
+        const nx = (t0 + t1) / 2 * 2 - 1
+        const squeeze = 1 - strength * 0.18 * Math.pow(Math.abs(nx), 1.6)
+        const arc = strength * 18 * (1 - Math.pow(nx, 2))
+        const dh = h * squeeze
+        const dy = y + (h - dh) / 2 - arc
+        ctx.drawImage(img, sx, 0, sw, img.naturalHeight, dx, dy, dw + 0.8, dh)
+      }
+      return
+    }
+
+    // perspective (trapezoid) via vertical slices
+    const slices = Math.max(40, Math.min(220, Math.round(w / 5)))
+    const p = clamp(perspective, -60, 60) / 100 // -0.6..0.6
+    for (let i = 0; i < slices; i++) {
+      const t0 = i / slices
+      const t1 = (i + 1) / slices
+      const sx = t0 * img.naturalWidth
+      const sw = Math.max(1, (t1 - t0) * img.naturalWidth)
+      const dx = x + t0 * w
+      const dw = (t1 - t0) * w
+      const t = (t0 + t1) / 2
+      // top/bottom width factors
+      const topScale = 1 - p * 0.35
+      const bottomScale = 1 + p * 0.35
+      const localScale = topScale + (bottomScale - topScale) * t
+      const dh = h * localScale
+      const dy = y + (h - dh) / 2
+      ctx.drawImage(img, sx, 0, sw, img.naturalHeight, dx, dy, dw + 0.8, dh)
+    }
+  }
+
+  function drawDesign(ctx: CanvasRenderingContext2D, print: PrintArea) {
+    if (!designImg) return
+    const rect = getDesignRect(print)
     ctx.save()
-    // clip to print area
     roundedRect(ctx, print.x, print.y, print.w, print.h, 10)
     ctx.clip()
-    ctx.translate(cx, cy)
+    ctx.translate(print.x + print.w/2 + posX, print.y + print.h/2 + posY)
     ctx.rotate((rotation * Math.PI) / 180)
+    const sx = skewX * Math.PI / 180
+    const sy = skewY * Math.PI / 180
+    ctx.transform(1, Math.tan(sy), Math.tan(sx), 1, 0, 0)
     ctx.globalAlpha = opacity/100
-    ctx.drawImage(designImg, -dw/2, -dh/2, dw, dh)
+    ctx.globalCompositeOperation = blendMode
+    // draw around center
+    drawImageWithWarp(ctx, designImg, { x: -rect.w/2, y: -rect.h/2, w: rect.w, h: rect.h })
     ctx.restore()
   }
 
-  function drawDesignGuide(ctx: CanvasRenderingContext2D, print: {x:number;y:number;w:number;h:number}) {
+  function drawDesignGuide(ctx: CanvasRenderingContext2D, print: PrintArea) {
     ctx.save()
-    ctx.strokeStyle = 'rgba(215,255,63,0.35)'
+    ctx.strokeStyle = 'rgba(215,255,63,0.45)'
     ctx.setLineDash([8,8])
     ctx.lineWidth = 2
     roundedRect(ctx, print.x, print.y, print.w, print.h, 10)
@@ -290,37 +428,45 @@ export default function Mockup() {
     drawBackground(ctx, c.width, c.height)
 
     let print = tpl.print
-    if (tpl.kind === 'garment') print = drawGarment(ctx, tpl).print
-    else if (tpl.kind === 'mug') print = drawMug(ctx, tpl).print
-    else if (tpl.kind === 'bag') print = drawBag(ctx, tpl).print
-    else if (tpl.kind === 'card') print = drawCard(ctx, tpl).print
+    const useImageTemplate = useTemplateImage && !!builtinTemplateImg && (tpl.kind === 'garment' || tpl.kind === 'bag')
+    if (useImageTemplate) {
+      drawBuiltinTemplateImage(ctx, tpl)
+      print = tpl.print
+    } else if (tpl.kind === 'garment') {
+      print = drawGarment(ctx, tpl).print
+    } else if (tpl.kind === 'mug') {
+      print = drawMug(ctx, tpl).print
+    } else if (tpl.kind === 'bag') {
+      print = drawBag(ctx, tpl).print
+    } else if (tpl.kind === 'card') {
+      print = drawCard(ctx, tpl).print
+    } else if (tpl.kind === 'custom') {
+      print = drawCustomTemplate(ctx, tpl).print
+    }
 
-    drawDesign(ctx, print, false)
+    drawDesign(ctx, print)
 
-    // simple shadow overlay intensity
     if (shadow > 0) {
       ctx.save()
-      ctx.globalAlpha = shadow/200
+      ctx.globalAlpha = shadow/220
       const g = ctx.createLinearGradient(0,0,c.width,c.height)
-      g.addColorStop(0,'rgba(0,0,0,0.15)')
+      g.addColorStop(0,'rgba(0,0,0,0.16)')
       g.addColorStop(1,'rgba(0,0,0,0)')
       ctx.fillStyle = g
       ctx.fillRect(0,0,c.width,c.height)
       ctx.restore()
     }
 
-    // export limpio (sin guía)
     setExportPng(c.toDataURL('image/png'))
 
-    // guía solo para vista previa 2D
-    if (mode === '2d' && designImg) {
+    if (mode === '2d' && showPrintArea) {
       drawDesignGuide(ctx, print)
     }
   }
 
-  useEffect(() => { render() }, [tpl.id, designImg, posX,posY,scalePct,rotation,opacity,productColor,shadow,bgKind,bgColor,bgGradientA,bgGradientB,bgImage,mode]) // eslint-disable-line
+  useEffect(() => { render() }, [tpl.id, tpl.width, tpl.height, tpl.print.x, tpl.print.y, tpl.print.w, tpl.print.h, designImg, posX,posY,scalePct,rotation,opacity,blendMode,warpMode,perspective,curve,skewX,skewY,productColor,shadow,bgKind,bgColor,bgGradientA,bgGradientB,bgImage,mode,showPrintArea,customTemplateImg,useTemplateImage,builtinTemplateImg]) // eslint-disable-line
 
-  function getCanvasPoint(e: React.PointerEvent<HTMLCanvasElement>) {
+  function getCanvasPoint(e: ReactPointerEvent<HTMLCanvasElement>) {
     const c = getCanvas()!
     const rect = c.getBoundingClientRect()
     const x = (e.clientX - rect.left) * (c.width / rect.width)
@@ -328,13 +474,13 @@ export default function Mockup() {
     return {x,y}
   }
 
-  function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+  function onPointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
     if (!designImg) return
     const p = getCanvasPoint(e)
     dragRef.current = { dragging: true, startX: p.x, startY: p.y, baseX: posX, baseY: posY }
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
   }
-  function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+  function onPointerMove(e: ReactPointerEvent<HTMLCanvasElement>) {
     const d = dragRef.current
     if (!d?.dragging) return
     const p = getCanvasPoint(e)
@@ -343,26 +489,73 @@ export default function Mockup() {
   }
   function onPointerUp() { if (dragRef.current) dragRef.current.dragging = false }
 
-  function resetPlacement() { setPosX(0); setPosY(0); setScalePct(100); setRotation(0); setOpacity(100) }
+  function resetPlacement() { setPosX(0); setPosY(0); setScalePct(100); setRotation(0); setOpacity(100); setSkewX(0); setSkewY(0); setPerspective(0); setCurve(templateId==='mug'?35:0) }
   function centerDesign() { setPosX(0); setPosY(0) }
 
-  function download() {
-    if (!exportPng) return
-    downloadDataUrl(exportPng, `${designName}-${tpl.id}-mockup.png`)
-  }
-  function save() {
-    if (!exportPng) return
-    addDesign({ name: `${designName}-${tpl.id}-mockup`, dataUrl: exportPng, width: tpl.width, height: tpl.height, dpi: 300 })
-    alert('Mockup guardado en Mis diseños (local).')
+  function renderToDataUrl(scale = exportScale) {
+    const base = getCanvas()
+    if (!base) return null
+    // ensure latest render
+    const w = tpl.width * scale
+    const h = tpl.height * scale
+    const out = document.createElement('canvas')
+    out.width = w; out.height = h
+    const ctx = out.getContext('2d')!
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    // redraw clean (no guide)
+    ctx.clearRect(0,0,tpl.width,tpl.height)
+    drawBackground(ctx, tpl.width, tpl.height)
+
+    let print = tpl.print
+    const useImageTemplate = useTemplateImage && !!builtinTemplateImg && (tpl.kind === 'garment' || tpl.kind === 'bag')
+    if (useImageTemplate) {
+      drawBuiltinTemplateImage(ctx, tpl)
+      print = tpl.print
+    } else if (tpl.kind === 'garment') {
+      print = drawGarment(ctx, tpl).print
+    } else if (tpl.kind === 'mug') {
+      print = drawMug(ctx, tpl).print
+    } else if (tpl.kind === 'bag') {
+      print = drawBag(ctx, tpl).print
+    } else if (tpl.kind === 'card') {
+      print = drawCard(ctx, tpl).print
+    } else if (tpl.kind === 'custom') {
+      print = drawCustomTemplate(ctx, tpl).print
+    }
+
+    drawDesign(ctx, print)
+
+    if (shadow > 0) {
+      ctx.save()
+      ctx.globalAlpha = shadow/220
+      const g = ctx.createLinearGradient(0,0,tpl.width,tpl.height)
+      g.addColorStop(0,'rgba(0,0,0,0.16)')
+      g.addColorStop(1,'rgba(0,0,0,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(0,0,tpl.width,tpl.height)
+      ctx.restore()
+    }
+    return out.toDataURL('image/png')
   }
 
+  function download() {
+    const url = renderToDataUrl(exportScale) || exportPng
+    if (!url) return
+    downloadDataUrl(url, `${designName}-${tpl.id}-mockup-${tpl.width * exportScale}x${tpl.height * exportScale}.png`)
+  }
+  function save() {
+    const url = renderToDataUrl(exportScale) || exportPng
+    if (!url) return
+    addDesign({ name: `${designName}-${tpl.id}-mockup`, dataUrl: url, width: tpl.width * exportScale, height: tpl.height * exportScale, dpi: 300 })
+    alert('Mockup guardado en Mis diseños (local).')
+  }
 
   return (
     <ToolShell
       eyebrow="HERRAMIENTA · MOCKUPS"
       title="Mockups 2D / 3D"
-      description="Crea mockups de franelas, oversize, tazas, tote bags y tarjetas. Coloca tu diseño manualmente, cambia color y fondo, y exporta PNG."
-      badges={['2D + 3D', 'PNG']}
+      description="Crea mockups de franelas, oversize, tazas, tote bags y tarjetas. Usa plantillas personalizadas, coloca tu diseño manualmente, aplica perspectiva/curva y exporta PNG."
+      badges={['2D + 3D', 'Plantilla personalizada', 'PNG']}
       right={<div className="row"><button className={`btn ${mode==='2d'?'':'secondary'}`} onClick={()=>setMode('2d')}>Modo 2D</button><button className={`btn ${mode==='3d'?'':'secondary'}`} onClick={()=>setMode('3d')}>Modo 3D</button></div>}
     >
       <div className="tool-layout">
@@ -374,44 +567,95 @@ export default function Mockup() {
               {TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
+
+          {(templateId === 'tee' || templateId === 'oversize' || templateId === 'totebag') && (
+            <div className="row" style={{marginBottom:8}}>
+              <label style={{display:'flex',gap:8,alignItems:'center'}}>
+                <input type="checkbox" checked={useTemplateImage} onChange={(e)=>setUseTemplateImage(e.target.checked)} />
+                Usar plantilla base (SVG)
+              </label>
+            </div>
+          )}
+
+          {templateId === 'custom' && (
+            <div className="field">
+              <label>Subir plantilla (PNG/WebP/JPG)</label>
+              <input type="file" accept="image/png,image/webp,image/jpeg" onChange={(e)=>onCustomTemplateFile(e.target.files?.[0])} />
+              <div className="hint">Puedes usar una plantilla de mockup de tu PC y definir el área de impresión.</div>
+            </div>
+          )}
+
           <div className="field">
             <label>Subir diseño (PNG recomendado)</label>
             <input type="file" accept="image/*" onChange={(e)=>onDesignFile(e.target.files?.[0])} />
+            <div className="hint">Para mejor resultado usa PNG sin fondo (o exportado desde Quitar fondo / Semitono).</div>
           </div>
           <div className="row" style={{marginBottom:8}}>
             <button className="btn ghost" onClick={centerDesign} disabled={!designImg}>Centrar</button>
             <button className="btn ghost" onClick={resetPlacement} disabled={!designImg}>Reset</button>
-            <button className="btn ghost" onClick={() => {
-              if (!designImg) return
-              const p = tpl.print
-              const s = Math.min(p.w / designImg.naturalWidth, p.h / designImg.naturalHeight) * 100
-              setScalePct(clamp(Math.round(s * 100) / 100, 5, 300))
-              setPosX(0); setPosY(0); setRotation(0)
-            }} disabled={!designImg}>Ajustar al área</button>
+            <button className="btn ghost" onClick={() => { if (designImg) fitDesignToPrint(designImg, tpl.print) }} disabled={!designImg}>Ajustar al área</button>
           </div>
 
           <div className="divider" />
           <h3>2. Colocación manual</h3>
-          <div className="field"><label>Posición X: {Math.round(posX)} px</label><input type="range" min={-600} max={600} value={posX} onChange={(e)=>setPosX(+e.target.value)} /></div>
-          <div className="field"><label>Posición Y: {Math.round(posY)} px</label><input type="range" min={-600} max={600} value={posY} onChange={(e)=>setPosY(+e.target.value)} /></div>
-          <div className="field"><label>Escala: {scalePct.toFixed(0)}%</label><input type="range" min={5} max={250} value={scalePct} onChange={(e)=>setScalePct(+e.target.value)} /></div>
+          <div className="field"><label>Posición X: {Math.round(posX)} px</label><input type="range" min={-800} max={800} value={posX} onChange={(e)=>setPosX(+e.target.value)} /></div>
+          <div className="field"><label>Posición Y: {Math.round(posY)} px</label><input type="range" min={-800} max={800} value={posY} onChange={(e)=>setPosY(+e.target.value)} /></div>
+          <div className="field"><label>Escala: {scalePct.toFixed(0)}%</label><input type="range" min={5} max={300} value={scalePct} onChange={(e)=>setScalePct(+e.target.value)} /></div>
           <div className="field"><label>Rotación: {rotation}°</label><input type="range" min={-180} max={180} value={rotation} onChange={(e)=>setRotation(+e.target.value)} /></div>
           <div className="field"><label>Opacidad: {opacity}%</label><input type="range" min={10} max={100} value={opacity} onChange={(e)=>setOpacity(+e.target.value)} /></div>
-          <div className="hint">Tip: en modo 2D también puedes arrastrar el diseño directamente sobre el mockup.</div>
+          <div className="field">
+            <label>Modo de mezcla</label>
+            <select value={blendMode} onChange={(e)=>setBlendMode(e.target.value as BlendMode)}>
+              <option value="source-over">Normal</option>
+              <option value="multiply">Multiply (se integra mejor)</option>
+              <option value="screen">Screen</option>
+              <option value="overlay">Overlay</option>
+            </select>
+          </div>
 
           <div className="divider" />
-          <h3>3. Estilo del mockup</h3>
+          <h3>3. Ajuste de forma (warp / perspectiva)</h3>
+          <div className="field">
+            <label>Tipo de ajuste</label>
+            <select value={warpMode} onChange={(e)=>setWarpMode(e.target.value as WarpMode)}>
+              <option value="none">Sin deformación</option>
+              <option value="perspective">Perspectiva (franela/tarjeta)</option>
+              <option value="cylinder">Curva cilíndrica (taza)</option>
+            </select>
+          </div>
+          {warpMode === 'perspective' && (
+            <div className="field"><label>Perspectiva: {perspective}</label><input type="range" min={-60} max={60} value={perspective} onChange={(e)=>setPerspective(+e.target.value)} /></div>
+          )}
+          {warpMode === 'cylinder' && (
+            <div className="field"><label>Curva: {curve}</label><input type="range" min={0} max={100} value={curve} onChange={(e)=>setCurve(+e.target.value)} /></div>
+          )}
+          <div className="row">
+            <div className="field" style={{flex:1}}><label>Skew X: {skewX}°</label><input type="range" min={-35} max={35} value={skewX} onChange={(e)=>setSkewX(+e.target.value)} /></div>
+            <div className="field" style={{flex:1}}><label>Skew Y: {skewY}°</label><input type="range" min={-35} max={35} value={skewY} onChange={(e)=>setSkewY(+e.target.value)} /></div>
+          </div>
+          <div className="row" style={{marginBottom:8}}>
+            <button className="btn ghost" onClick={() => { setWarpMode('none'); setPerspective(0); setCurve(0); setSkewX(0); setSkewY(0) }}>Sin warp</button>
+            <button className="btn ghost" onClick={() => { setWarpMode('perspective'); setPerspective(12); setCurve(0); }}>Perspectiva</button>
+            <button className="btn ghost" onClick={() => { setWarpMode('cylinder'); setCurve(35); setPerspective(0); }}>Curva taza</button>
+          </div>
+
+          <div className="divider" />
+          <h3>4. Estilo del mockup</h3>
           <div className="field">
             <label>Color del producto</label>
             <div className="row">
-              <input type="color" value={productColor} onChange={(e)=>setProductColor(e.target.value)} style={{width:52,height:42,padding:4}} />
-              <input value={productColor} onChange={(e)=>setProductColor(e.target.value)} />
+              <input type="color" value={productColor} onChange={(e)=>setProductColor(e.target.value)} style={{width:52,height:42,padding:4}} disabled={useTemplateImage && !!builtinTemplateImg && (templateId==='tee'||templateId==='oversize'||templateId==='totebag')} />
+              <input value={productColor} onChange={(e)=>setProductColor(e.target.value)} disabled={useTemplateImage && !!builtinTemplateImg && (templateId==='tee'||templateId==='oversize'||templateId==='totebag')} />
             </div>
+            <div className="hint">El color aplica al modo vectorial. Si usas plantilla base SVG, desmarca “Usar plantilla base (SVG)” para cambiar color.</div>
           </div>
           <div className="field"><label>Sombra/contraste: {shadow}</label><input type="range" min={0} max={100} value={shadow} onChange={(e)=>setShadow(+e.target.value)} /></div>
+          <div className="row" style={{marginBottom:8}}>
+            <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={showPrintArea} onChange={(e)=>setShowPrintArea(e.target.checked)} /> Mostrar área de impresión (solo vista previa)</label>
+          </div>
 
           <div className="divider" />
-          <h3>4. Fondo</h3>
+          <h3>5. Fondo</h3>
           <div className="field">
             <label>Tipo de fondo</label>
             <select value={bgKind} onChange={(e)=>setBgKind(e.target.value as BgKind)}>
@@ -434,17 +678,42 @@ export default function Mockup() {
             <div className="field"><label>Imagen de fondo</label><input type="file" accept="image/*" onChange={(e)=>onBgFile(e.target.files?.[0])} /></div>
           )}
 
+          {templateId === 'custom' && (
+            <>
+              <div className="divider" />
+              <h3>6. Área de impresión (plantilla personalizada)</h3>
+              <div className="row">
+                <div className="field" style={{flex:1}}><label>X</label><input type="number" value={customPrint.x} onChange={(e)=>setCustomPrint(p=>({...p, x:+e.target.value||0}))} /></div>
+                <div className="field" style={{flex:1}}><label>Y</label><input type="number" value={customPrint.y} onChange={(e)=>setCustomPrint(p=>({...p, y:+e.target.value||0}))} /></div>
+              </div>
+              <div className="row">
+                <div className="field" style={{flex:1}}><label>Ancho</label><input type="number" value={customPrint.w} onChange={(e)=>setCustomPrint(p=>({...p, w:Math.max(10,+e.target.value||10)}))} /></div>
+                <div className="field" style={{flex:1}}><label>Alto</label><input type="number" value={customPrint.h} onChange={(e)=>setCustomPrint(p=>({...p, h:Math.max(10,+e.target.value||10)}))} /></div>
+              </div>
+              <div className="hint">Esto define dónde se coloca el diseño en tu plantilla personalizada.</div>
+            </>
+          )}
+
           {mode === '3d' && (
             <>
               <div className="divider" />
-              <h3>5. Vista 3D</h3>
+              <h3>{templateId === 'custom' ? '7. Vista 3D' : '6. Vista 3D'}</h3>
               <div className="field"><label>Rotación Y: {rotY}°</label><input type="range" min={-45} max={45} value={rotY} onChange={(e)=>setRotY(+e.target.value)} /></div>
               <div className="field"><label>Rotación X: {rotX}°</label><input type="range" min={-25} max={25} value={rotX} onChange={(e)=>setRotX(+e.target.value)} /></div>
-              <div className="notice">Vista 3D previa para presentación. La exportación PNG usa el render 2D en alta calidad (sin guía).</div>
+              <div className="field"><label>Rotación Z: {rotZ}°</label><input type="range" min={-20} max={20} value={rotZ} onChange={(e)=>setRotZ(+e.target.value)} /></div>
+              <div className="field"><label>Perspectiva 3D: {perspective3d}px</label><input type="range" min={600} max={2200} value={perspective3d} onChange={(e)=>setPerspective3d(+e.target.value)} /></div>
+              <div className="notice">Vista 3D previa para presentación. Para mockup 3D real con modelo GLB (Three.js) se puede agregar como siguiente fase; esta vista ya permite presentar el resultado con profundidad.</div>
             </>
           )}
 
           <div className="divider" />
+          <div className="field">
+            <label>Calidad de exportación</label>
+            <select value={String(exportScale)} onChange={(e)=>setExportScale((Number(e.target.value) as 1|2))}>
+              <option value="1">Normal (1x)</option>
+              <option value="2">Alta (2x, recomendado)</option>
+            </select>
+          </div>
           <div className="row">
             <button className="btn" disabled={!exportPng} onClick={download}>Descargar PNG</button>
             <button className="btn secondary" disabled={!exportPng} onClick={save}>Guardar en Mis diseños</button>
@@ -454,7 +723,7 @@ export default function Mockup() {
         <div className="workspace" style={{minHeight: 560, padding: 16}}>
           <div style={{width:'100%'}}>
             <div className="row" style={{justifyContent:'space-between', marginBottom:10}}>
-              <div className="small muted">{mode === '2d' ? 'Modo 2D: arrastra el diseño para colocarlo manualmente.' : 'Modo 3D: vista previa 3D. Cambia a 2D para arrastrar el diseño con precisión.'}</div>
+              <div className="small muted">{mode === '2d' ? 'Modo 2D: arrastra el diseño para colocarlo manualmente.' : 'Modo 3D: vista previa 3D. Cambia a 2D para arrastrar con precisión.'}</div>
               <div className="badge dark">{tpl.name}</div>
             </div>
 
@@ -471,8 +740,8 @@ export default function Mockup() {
               </div>
             ) : (
               <div style={{display:'flex', flexDirection:'column', gap:16, alignItems:'center'}}>
-                <div style={{display:'flex', justifyContent:'center', alignItems:'center', minHeight: 460, perspective: 1400, width:'100%'}}>
-                  <div style={{ transform: `rotateX(${rotX}deg) rotateY(${rotY}deg)`, transformStyle:'preserve-3d', transition:'transform .12s linear' }}>
+                <div style={{display:'flex', justifyContent:'center', alignItems:'center', minHeight: 460, perspective: perspective3d, width:'100%'}}>
+                  <div style={{ transform: `rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`, transformStyle:'preserve-3d', transition:'transform .12s linear' }}>
                     {exportPng ? (
                       <img src={exportPng} alt="Mockup 3D preview" style={{ width:'min(920px, 100%)', maxHeight:'68vh', borderRadius:16, boxShadow:'0 35px 80px rgba(0,0,0,.45)'}} />
                     ) : (
@@ -481,7 +750,6 @@ export default function Mockup() {
                   </div>
                 </div>
                 <div className="small muted">La exportación PNG sale en alta calidad (sin guía). Cambia a 2D para arrastrar el diseño.</div>
-                {/* Canvas oculto para seguir renderizando/exportando en modo 3D */}
                 <canvas ref={hiddenCanvasRef} style={{ display:'none' }} />
               </div>
             )}
