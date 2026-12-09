@@ -5,7 +5,7 @@ import Mockup3D from '../components/Mockup3D'
 import { downloadDataUrl, fileToImage, loadImage } from '../lib/image'
 import { useStore } from '../lib/store'
 
-type TemplateId = 'tee' | 'oversize' | 'mug' | 'totebag' | 'card' | 'custom'
+type TemplateId = 'tee' | 'oversize' | 'mug' | 'totebag' | 'card' | 'custom' | 'tee-real' | 'tee-real-2' | 'tee-front'
 type Mode = '2d' | '3d'
 type BgKind = 'studio' | 'color' | 'gradient' | 'image'
 type WarpMode = 'none' | 'perspective' | 'cylinder'
@@ -24,8 +24,11 @@ type Template = {
 }
 
 const TEMPLATES: Template[] = [
-  { id: 'tee', name: 'Franela (editable)', kind: 'garment', width: 1200, height: 1200, print: { x: 430, y: 320, w: 340, h: 420 }, baseColor: '#f3f4f6', imageSrc: '/mockups/tee-base.svg' },
-  { id: 'oversize', name: 'Franela oversize (editable)', kind: 'garment', width: 1200, height: 1200, print: { x: 410, y: 330, w: 380, h: 450 }, baseColor: '#e5e7eb', imageSrc: '/mockups/oversize-base.svg' },
+  { id: 'tee-real', name: 'Franela real (foto) - Normal 2', kind: 'garment', width: 4500, height: 3000, print: { x: 1820, y: 820, w: 860, h: 1150 }, baseColor: '#f3f4f6', imageSrc: '/mockups/normal-2.webp' },
+  { id: 'tee-real-2', name: 'Franela real (foto) - Document', kind: 'garment', width: 4500, height: 3000, print: { x: 1820, y: 820, w: 860, h: 1150 }, baseColor: '#f3f4f6', imageSrc: '/mockups/document.webp' },
+  { id: 'tee-front', name: 'Franela real (frente)', kind: 'garment', width: 1844, height: 2057, print: { x: 610, y: 520, w: 620, h: 780 }, baseColor: '#f3f4f6', imageSrc: '/mockups/de-frente.webp' },
+  { id: 'tee', name: 'Franela (editable vector)', kind: 'garment', width: 1200, height: 1200, print: { x: 430, y: 320, w: 340, h: 420 }, baseColor: '#f3f4f6', imageSrc: '/mockups/tee-base.svg' },
+  { id: 'oversize', name: 'Franela oversize (editable vector)', kind: 'garment', width: 1200, height: 1200, print: { x: 410, y: 330, w: 380, h: 450 }, baseColor: '#e5e7eb', imageSrc: '/mockups/oversize-base.svg' },
   { id: 'mug', name: 'Taza', kind: 'mug', width: 1200, height: 900, print: { x: 360, y: 280, w: 420, h: 260 }, baseColor: '#ffffff' },
   { id: 'totebag', name: 'Tote bag (editable)', kind: 'bag', width: 1200, height: 1200, print: { x: 420, y: 470, w: 360, h: 360 }, baseColor: '#efe7d8', imageSrc: '/mockups/tote-base.svg' },
   { id: 'card', name: 'Tarjeta de presentación', kind: 'card', width: 1400, height: 900, print: { x: 120, y: 120, w: 1160, h: 660 }, baseColor: '#ffffff' },
@@ -36,7 +39,7 @@ function clamp(n: number, min: number, max: number) { return Math.max(min, Math.
 
 export default function Mockup() {
   const addDesign = useStore((s) => s.addDesign)
-  const [templateId, setTemplateId] = useState<TemplateId>('tee')
+  const [templateId, setTemplateId] = useState<TemplateId>('tee-real')
   const [mode, setMode] = useState<Mode>('2d')
   const [designImg, setDesignImg] = useState<HTMLImageElement | null>(null)
   const [designName, setDesignName] = useState('diseno')
@@ -47,7 +50,7 @@ export default function Mockup() {
   const [scalePct, setScalePct] = useState(100)
   const [rotation, setRotation] = useState(0)
   const [opacity, setOpacity] = useState(100)
-  const [blendMode, setBlendMode] = useState<BlendMode>('source-over')
+  const [blendMode, setBlendMode] = useState<BlendMode>('multiply')
 
   // warp/perspective
   const [warpMode, setWarpMode] = useState<WarpMode>('none')
@@ -70,7 +73,7 @@ export default function Mockup() {
   const [customPrint, setCustomPrint] = useState<PrintArea>({ x: 350, y: 200, w: 700, h: 600 })
   const [showPrintArea, setShowPrintArea] = useState(true)
   const [builtinTemplateImg, setBuiltinTemplateImg] = useState<HTMLImageElement | null>(null)
-  const [useTemplateImage, setUseTemplateImage] = useState(false)
+  const [useTemplateImage, setUseTemplateImage] = useState(true)
 
   // 3d controls
   const [rotY, setRotY] = useState(-18)
@@ -428,7 +431,7 @@ export default function Mockup() {
     drawBackground(ctx, c.width, c.height)
 
     let print = tpl.print
-    const useImageTemplate = useTemplateImage && !!builtinTemplateImg && (tpl.kind === 'garment' || tpl.kind === 'bag')
+    const useImageTemplate = useTemplateImage && !!builtinTemplateImg && !!tpl.imageSrc
     if (useImageTemplate) {
       drawBuiltinTemplateImage(ctx, tpl)
       print = tpl.print
@@ -507,7 +510,7 @@ export default function Mockup() {
     drawBackground(ctx, tpl.width, tpl.height)
 
     let print = tpl.print
-    const useImageTemplate = useTemplateImage && !!builtinTemplateImg && (tpl.kind === 'garment' || tpl.kind === 'bag')
+    const useImageTemplate = useTemplateImage && !!builtinTemplateImg && !!tpl.imageSrc
     if (useImageTemplate) {
       drawBuiltinTemplateImage(ctx, tpl)
       print = tpl.print
@@ -644,10 +647,10 @@ export default function Mockup() {
           <div className="field">
             <label>Color del producto</label>
             <div className="row">
-              <input type="color" value={productColor} onChange={(e)=>setProductColor(e.target.value)} style={{width:52,height:42,padding:4}} disabled={useTemplateImage && !!builtinTemplateImg && (templateId==='tee'||templateId==='oversize'||templateId==='totebag')} />
-              <input value={productColor} onChange={(e)=>setProductColor(e.target.value)} disabled={useTemplateImage && !!builtinTemplateImg && (templateId==='tee'||templateId==='oversize'||templateId==='totebag')} />
+              <input type="color" value={productColor} onChange={(e)=>setProductColor(e.target.value)} style={{width:52,height:42,padding:4}} disabled={useTemplateImage && !!builtinTemplateImg && !!baseTpl.imageSrc} />
+              <input value={productColor} onChange={(e)=>setProductColor(e.target.value)} disabled={useTemplateImage && !!builtinTemplateImg && !!baseTpl.imageSrc} />
             </div>
-            <div className="hint">El color aplica al modo vectorial. Si usas plantilla base SVG, desmarca “Usar plantilla base (SVG)” para cambiar color.</div>
+            <div className="hint">El color aplica al modo vectorial. Si usas plantilla de imagen realista, desmarca “Usar plantilla de imagen base” para volver al modo editable por color.</div>
           </div>
           <div className="field"><label>Sombra/contraste: {shadow}</label><input type="range" min={0} max={100} value={shadow} onChange={(e)=>setShadow(+e.target.value)} /></div>
           <div className="row" style={{marginBottom:8}}>

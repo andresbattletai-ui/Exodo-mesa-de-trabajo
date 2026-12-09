@@ -3,7 +3,7 @@ import * as THREE from 'three'
 
 type Props = {
   imageUrl: string
-  templateId: 'tee' | 'oversize' | 'mug' | 'totebag' | 'card' | 'custom'
+  templateId: 'tee' | 'oversize' | 'mug' | 'totebag' | 'card' | 'custom' | 'tee-real' | 'tee-real-2' | 'tee-front'
   rotX: number
   rotY: number
   rotZ: number
