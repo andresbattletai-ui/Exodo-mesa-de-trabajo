@@ -12,6 +12,10 @@ type Props = {
 export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Props) {
   const mountRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
+  const groupRef = useRef<THREE.Group | null>(null)
+  const rotRef = useRef({ rotX, rotY, rotZ })
+
+  useEffect(() => { rotRef.current = { rotX, rotY, rotZ } }, [rotX, rotY, rotZ])
 
   useEffect(() => {
     const mount = mountRef.current
@@ -21,8 +25,6 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
     const h = Math.round(w * 0.72)
 
     const scene = new THREE.Scene()
-    scene.background = null
-
     const camera = new THREE.PerspectiveCamera(35, w / h, 0.1, 100)
     camera.position.set(0, 0.2, 4.2)
 
@@ -34,8 +36,7 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
     mount.appendChild(renderer.domElement)
     rendererRef.current = renderer
 
-    const ambient = new THREE.AmbientLight(0xffffff, 0.95)
-    scene.add(ambient)
+    scene.add(new THREE.AmbientLight(0xffffff, 0.95))
     const key = new THREE.DirectionalLight(0xffffff, 0.9)
     key.position.set(2.5, 3, 4)
     scene.add(key)
@@ -45,9 +46,9 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
 
     const group = new THREE.Group()
     scene.add(group)
+    groupRef.current = group
 
     const loader = new THREE.TextureLoader()
-    loader.setCrossOrigin('anonymous')
     const tex = loader.load(imageUrl)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy()
@@ -55,60 +56,40 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05 })
 
     if (templateId === 'mug') {
-      // cylinder mug
       const geom = new THREE.CylinderGeometry(1, 1, 1.8, 64, 1, true)
-      // rotate texture to face camera
       const mesh = new THREE.Mesh(geom, mat)
       mesh.rotation.y = Math.PI
       group.add(mesh)
 
-      // inner white
-      const inner = new THREE.Mesh(
+      group.add(new THREE.Mesh(
         new THREE.CylinderGeometry(0.94, 0.94, 1.72, 48, 1, true),
         new THREE.MeshStandardMaterial({ color: 0xf2f2f2, side: THREE.BackSide })
-      )
-      group.add(inner)
+      ))
 
-      // rim
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.97, 0.05, 16, 80),
-        new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 })
-      )
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.05, 16, 80), new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 }))
       rim.rotation.x = Math.PI / 2
       rim.position.y = 0.9
       group.add(rim)
 
-      // bottom
-      const bottom = new THREE.Mesh(
-        new THREE.CircleGeometry(0.96, 48),
-        new THREE.MeshStandardMaterial({ color: 0xf0f0f0 })
-      )
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.96, 48), new THREE.MeshStandardMaterial({ color: 0xf0f0f0 }))
       bottom.rotation.x = -Math.PI / 2
       bottom.position.y = -0.9
       group.add(bottom)
 
-      // handle
-      const handle = new THREE.Mesh(
-        new THREE.TorusGeometry(0.45, 0.09, 16, 60, Math.PI * 1.2),
-        new THREE.MeshStandardMaterial({ color: 0xf3f3f3, roughness: 0.45 })
-      )
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.09, 16, 60, Math.PI * 1.2), new THREE.MeshStandardMaterial({ color: 0xf3f3f3, roughness: 0.45 }))
       handle.position.set(1.05, 0, 0)
       handle.rotation.z = Math.PI / 2
       handle.rotation.y = Math.PI / 2
       group.add(handle)
-
       group.position.y = -0.1
     } else if (templateId === 'card') {
       const geom = new THREE.BoxGeometry(3.2, 1.9, 0.04)
       const sideMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.7 })
-      const mesh = new THREE.Mesh(geom, [sideMat, sideMat, sideMat, sideMat, mat, mat])
-      group.add(mesh)
+      group.add(new THREE.Mesh(geom, [sideMat, sideMat, sideMat, sideMat, mat, mat]))
     } else if (templateId === 'totebag') {
       const geom = new THREE.BoxGeometry(2.1, 2.5, 0.35)
       const sideMat = new THREE.MeshStandardMaterial({ color: 0xe9dec8, roughness: 0.9 })
-      const mesh = new THREE.Mesh(geom, [sideMat, sideMat, sideMat, sideMat, mat, sideMat])
-      group.add(mesh)
-      // handles
+      group.add(new THREE.Mesh(geom, [sideMat, sideMat, sideMat, sideMat, mat, sideMat]))
       const handleMat = new THREE.MeshStandardMaterial({ color: 0xd8caa9, roughness: 0.9 })
       const h1 = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 12, 40, Math.PI), handleMat)
       h1.position.set(-0.35, 1.35, 0)
@@ -117,7 +98,6 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
       h2.position.set(0.35, 1.35, 0)
       group.add(h2)
     } else {
-      // tee / oversize / custom: slightly curved plane
       const geom = new THREE.PlaneGeometry(2.6, 2.6, 30, 30)
       const pos = geom.attributes.position
       for (let i = 0; i < pos.count; i++) {
@@ -127,26 +107,18 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
         pos.setZ(i, z)
       }
       geom.computeVertexNormals()
-      const mesh = new THREE.Mesh(geom, mat)
-      group.add(mesh)
-      // subtle back panel
-      const back = new THREE.Mesh(
-        geom.clone(),
-        new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.9, side: THREE.BackSide })
-      )
+      group.add(new THREE.Mesh(geom, mat))
+      const back = new THREE.Mesh(geom.clone(), new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.9, side: THREE.BackSide }))
       back.position.z = -0.02
       group.add(back)
     }
 
-    const baseRotX = THREE.MathUtils.degToRad(rotX)
-    const baseRotY = THREE.MathUtils.degToRad(rotY)
-    const baseRotZ = THREE.MathUtils.degToRad(rotZ)
-
     let raf = 0
     const animate = () => {
-      group.rotation.x = baseRotX
-      group.rotation.y = baseRotY
-      group.rotation.z = baseRotZ
+      const r = rotRef.current
+      group.rotation.x = THREE.MathUtils.degToRad(r.rotX)
+      group.rotation.y = THREE.MathUtils.degToRad(r.rotY)
+      group.rotation.z = THREE.MathUtils.degToRad(r.rotZ)
       renderer.render(scene, camera)
       raf = requestAnimationFrame(animate)
     }
@@ -167,20 +139,16 @@ export default function Mockup3D({ imageUrl, templateId, rotX, rotY, rotZ }: Pro
       cancelAnimationFrame(raf)
       renderer.dispose()
       tex.dispose()
-      geomDispose(group)
+      group.traverse((child) => {
+        const mesh = child as THREE.Mesh
+        if (mesh.geometry) mesh.geometry.dispose()
+        const material = mesh.material as THREE.Material | THREE.Material[] | undefined
+        if (Array.isArray(material)) material.forEach((m) => m.dispose())
+        else material?.dispose()
+      })
       mount.innerHTML = ''
     }
-  }, [imageUrl, templateId, rotX, rotY, rotZ])
-
-  function geomDispose(obj: THREE.Object3D) {
-    obj.traverse((child) => {
-      const mesh = child as THREE.Mesh
-      if (mesh.geometry) mesh.geometry.dispose()
-      const material = mesh.material as THREE.Material | THREE.Material[] | undefined
-      if (Array.isArray(material)) material.forEach((m) => m.dispose())
-      else material?.dispose()
-    })
-  }
+  }, [imageUrl, templateId])
 
   function download3D() {
     const r = rendererRef.current
