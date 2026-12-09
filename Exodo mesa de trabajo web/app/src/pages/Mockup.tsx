@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { ToolShell } from '../components/ToolShell'
+import Mockup3D from '../components/Mockup3D'
 import { downloadDataUrl, fileToImage, loadImage } from '../lib/image'
 import { useStore } from '../lib/store'
 
