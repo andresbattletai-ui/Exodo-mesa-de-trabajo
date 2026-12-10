@@ -14,14 +14,14 @@ Réplica personal (uso propio) de un taller DTF web: Mesa de pliegos + herramien
 
 ## Configurar Firebase
 1. En Firebase Console crea/abre el proyecto `exodo-mesa-de-trabajo`.
-2. Habilita: **Authentication** (Email/Google), **Firestore**, **Storage**.
+2. Habilita: **Authentication** (Email/Google) y **Firestore**. **No uses Storage** en este proyecto (modo sin costo/Blaze).
 3. En "Project settings" crea una app Web y copia la config.
 4. Crea `app/.env.local` basado en `app/.env.example` y pega tus valores.
-5. (Opcional, recomendado) Despliega reglas:
+5. (Opcional, recomendado) Despliega reglas de Firestore:
    ```bash
    npm i -g firebase-tools
    firebase login
-   firebase deploy --only firestore:rules,storage:rules
+   firebase deploy --only firestore:rules
    ```
 
 ## Ejecutar local
@@ -68,13 +68,13 @@ storage.rules
 ```
 
 ## Notas
-- Herramientas de imagen (semitono, calado, color, mesa, nesting básico, quitar fondo) funcionan en el navegador.
-- Upscale/Vectorizar/despiece/Bot pueden usar modo local (cliente) o conectarse a una API con tu clave (configurable). Por defecto funciona en modo A (sin costo/servidor).
+- Herramientas de imagen (semitono, color, mesa, nesting básico, quitar fondo, mockups) funcionan en el navegador.
+- Upscale/Vectorizar/Bot pueden usar modo local (cliente) o conectarse a una API con tu clave (configurable). Por defecto funciona en modo A (sin costo/servidor).
 
-## Nota sobre Storage (plan Spark)
-El proyecto está preparado para funcionar **sin Firebase Storage** (porque Storage puede pedir plan Blaze).
+## Nota sobre Storage
+Este proyecto está configurado para funcionar **sin Firebase Storage**.
 - Funciona sin Storage: Auth, Firestore, guardar/cargar **Mesas** en la nube, exportar PNG/JSON, diseños locales.
-- Cuando actives Storage (Blaze): se habilita subir diseños a la nube desde la app (función `saveDesign` ya está lista).
+- No habilites Storage para evitar costos/plan Blaze.
 
 ## Modo A/B (resumen)
 - **A (activo):** todo local/navegador, sin costo ni APIs externas. Recomendado.

@@ -8,7 +8,7 @@ const quick = [
   { label: 'Armar pliego', to: '/mesa', text: 'Quiero armar un pliego DTF.' },
   { label: 'Semitono', to: '/tools/semitono', text: 'Quiero hacer un semitono DTF.' },
   { label: 'Ampliar imagen', to: '/tools/upscale', text: 'Quiero ampliar una imagen a 300 DPI.' },
-  { label: 'Vectorizar', to: '/tools/vectorizar', text: 'Quiero vectorizar un logo.' },
+  { label: 'Color y curvas', to: '/tools/color', text: 'Quiero ajustar color y curvas.' },
 ]
 
 function reply(input: string): { text: string; to?: string } {
@@ -18,10 +18,9 @@ function reply(input: string): { text: string; to?: string } {
   if (t.includes('semi') || t.includes('halftone') || t.includes('trama')) return { text: 'Vamos a Semitono DTF. Ajustá LPI/ángulo/tamaño y descargá.', to: '/tools/semitono' }
   if (t.includes('ampli') || t.includes('upscale') || t.includes('dpi') || t.includes('resol')) return { text: 'Te llevo a Ampliar / Super resolución para escalar x2/x4.', to: '/tools/upscale' }
   if (t.includes('vector')) return { text: 'Te llevo a Vectorizar para convertir tu imagen a SVG.', to: '/tools/vectorizar' }
-  if (t.includes('calado') || t.includes('blanco')) return { text: 'Te llevo a Calado/Knockout para quitar un color por tolerancia.', to: '/tools/calado' }
   if (t.includes('color') || t.includes('curva') || t.includes('contraste')) return { text: 'Te llevo a Color y curvas para ajustar la imagen.', to: '/tools/color' }
   if (t.includes('nesting') || t.includes('acomod')) return { text: 'Te llevo a Armar pliego / Nesting para acomodar varios diseños.', to: '/tools/gangsheet' }
-  return { text: 'Puedo ayudarte con: quitar fondo, ampliar, semitono, calado, color/curvas, vectorizar, nesting o abrir la Mesa. ¿Qué querés hacer?' }
+  return { text: 'Puedo ayudarte con: quitar fondo, ampliar, semitono, color/curvas, vectorizar, nesting o abrir la Mesa. ¿Qué querés hacer?' }
 }
 
 export default function Bot() {

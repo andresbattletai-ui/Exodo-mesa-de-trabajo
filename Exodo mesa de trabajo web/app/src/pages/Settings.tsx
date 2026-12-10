@@ -73,12 +73,12 @@ export default function Settings() {
             <div className="notice warn">
               Firebase no está configurado todavía. Las herramientas funcionan en local. Para conectarlo:
               <ol style={{ margin: '8px 0 0 18px', lineHeight: 1.8 }}>
-                <li>Abrí Firebase Console y seleccioná el proyecto <b>exodo-mesa-de-trabajo</b> (o crealo con ese ID).</li>
-                <li>Habilitá <b>Authentication</b> (Email/Password y/o Google), <b>Firestore Database</b> y <b>Storage</b>.</li>
+                <li>Abrí Firebase Console y seleccioná el proyecto <b>exodo-mesa-de-trabajo</b>.</li>
+                <li>Habilitá <b>Authentication</b> (Email/Password y/o Google) y <b>Firestore Database</b>. <b>No habilites Storage</b>.</li>
                 <li>En Configuración del proyecto → "Tus apps" → Web, copiá la config.</li>
                 <li>Pegá los valores en <code>app/.env.local</code> (hay plantilla en <code>.env.example</code>).</li>
-                <li>Reiniciá <code>npm run dev</code>.</li>
-                <li>Desplegá reglas: <code>firebase deploy --only firestore:rules,storage:rules</code>.</li>
+                <li>En Vercel, agrega las mismas variables <code>VITE_FIREBASE_*</code> y haz redeploy.</li>
+                <li>Publicá reglas de Firestore (archivo <code>firestore.rules</code>).</li>
               </ol>
             </div>
           ) : (
@@ -89,16 +89,16 @@ export default function Settings() {
             <pre style={{ whiteSpace: 'pre-wrap', color: '#bbb', fontSize: 12, lineHeight: 1.7, margin: 0 }}>
 {`projectId: ${firebaseConfig.projectId || '(vacío)'}
 authDomain: ${firebaseConfig.authDomain || '(vacío)'}
-storageBucket: ${firebaseConfig.storageBucket || '(vacío)'}
+storageBucket: ${firebaseConfig.storageBucket || '(vacío)'} (no usar Storage)
 apiKey: ${firebaseConfig.apiKey ? 'configurada' : '(falta)'}
 unlockAll: ${String(UNLOCK_ALL)}`}
             </pre>
           </div>
 
-          <div className="section-title">OPCIONES A / B (modo de IA)</div>
+          <div className="section-title">CONFIGURACIÓN RECOMENDADA</div>
           <div className="notice" style={{lineHeight:1.8}}>
-            <b>Opción A (activa, recomendada para empezar):</b> todo funciona en tu navegador/PC, sin servidor de IA y sin costo. Quitar fondo, semitono, calado, color, vectorizar básico, mesa y nesting básico corren local. Ampliar usa reescalado + nitidez (local).<br/><br/>
-            <b>Opción B (máxima calidad):</b> conectamos APIs/modelos externos con <i>tu clave</i> (ej. Replicate/OpenAI/HF) o un worker Python propio para: super resolución Real-ESRGAN, despiece tipo SAM, vectorizado pro, bot IA real y generación/efectos. Es mejor calidad, pero consume tu cuota de esas APIs. Se configura con variables <code>VITE_*</code> / secrets y funciones en <code>functions/</code>.
+            <b>Modo activo (A / local):</b> todo funciona en tu navegador/PC, sin APIs pagadas. Quitar fondo, semitono, color, vectorizar, mesa, mockups y nesting corren local.<br/><br/>
+            <b>Firebase:</b> úsalo solo para Auth + Firestore (cuenta y guardado de mesas/diseños). <b>No uses Storage</b>.
           </div>
         </div>
       </div>

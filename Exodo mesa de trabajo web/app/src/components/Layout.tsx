@@ -7,12 +7,9 @@ const toolLinks = [
   { to: '/tools/quitar-fondo', label: 'Quitar fondo', tag: 'IA' },
   { to: '/tools/upscale', label: 'Ampliar / Super resolución', tag: 'IA' },
   { to: '/tools/semitono', label: 'Semitono DTF', tag: 'PRO' },
-  { to: '/tools/calado', label: 'Calado / Knockout', tag: 'PRO' },
   { to: '/tools/color', label: 'Color y curvas', tag: 'PRO' },
   { to: '/tools/vectorizar', label: 'Vectorizar', tag: 'PRO' },
   { to: '/tools/gangsheet', label: 'Armar pliego / Nesting', tag: 'PRO' },
-  { to: '/tools/semitransparencias', label: 'Semitransparencias', tag: 'PRO' },
-  { to: '/tools/efectos', label: 'Despiece / Geometría / Efectos', tag: 'PRO' },
 ]
 
 export default function Layout() {
