@@ -24,9 +24,9 @@ type Template = {
 }
 
 const TEMPLATES: Template[] = [
-  { id: 'tee-real', name: 'Franela real (foto) - Normal 2', kind: 'garment', width: 4500, height: 3000, print: { x: 1820, y: 820, w: 860, h: 1150 }, baseColor: '#f3f4f6', imageSrc: '/mockups/normal-2.webp' },
-  { id: 'tee-real-2', name: 'Franela real (foto) - Document', kind: 'garment', width: 4500, height: 3000, print: { x: 1820, y: 820, w: 860, h: 1150 }, baseColor: '#f3f4f6', imageSrc: '/mockups/document.webp' },
-  { id: 'tee-front', name: 'Franela real (frente)', kind: 'garment', width: 1844, height: 2057, print: { x: 610, y: 520, w: 620, h: 780 }, baseColor: '#f3f4f6', imageSrc: '/mockups/de-frente.webp' },
+  { id: 'tee-real', name: 'Franela real (foto) - Normal 2', kind: 'garment', width: 4500, height: 3000, print: { x: 1700, y: 760, w: 1120, h: 1500 }, baseColor: '#f3f4f6', imageSrc: '/mockups/normal-2.webp' },
+  { id: 'tee-real-2', name: 'Franela real (foto) - Document', kind: 'garment', width: 4500, height: 3000, print: { x: 1700, y: 760, w: 1120, h: 1500 }, baseColor: '#f3f4f6', imageSrc: '/mockups/document.webp' },
+  { id: 'tee-front', name: 'Franela real (frente)', kind: 'garment', width: 1844, height: 2057, print: { x: 560, y: 520, w: 720, h: 980 }, baseColor: '#f3f4f6', imageSrc: '/mockups/de-frente.webp' },
   { id: 'tee', name: 'Franela (editable vector)', kind: 'garment', width: 1200, height: 1200, print: { x: 430, y: 320, w: 340, h: 420 }, baseColor: '#f3f4f6', imageSrc: '/mockups/tee-base.svg' },
   { id: 'oversize', name: 'Franela oversize (editable vector)', kind: 'garment', width: 1200, height: 1200, print: { x: 410, y: 330, w: 380, h: 450 }, baseColor: '#e5e7eb', imageSrc: '/mockups/oversize-base.svg' },
   { id: 'mug', name: 'Taza', kind: 'mug', width: 1200, height: 900, print: { x: 360, y: 280, w: 420, h: 260 }, baseColor: '#ffffff' },
@@ -72,12 +72,14 @@ export default function Mockup() {
   const [bgGradientB, setBgGradientB] = useState('#2b313b')
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null)
 
-  // custom template
+  // custom template / print calibration
   const [customTemplateImg, setCustomTemplateImg] = useState<HTMLImageElement | null>(null)
   const [customPrint, setCustomPrint] = useState<PrintArea>({ x: 350, y: 200, w: 700, h: 600 })
   const [showPrintArea, setShowPrintArea] = useState(true)
   const [builtinTemplateImg, setBuiltinTemplateImg] = useState<HTMLImageElement | null>(null)
   const [useTemplateImage, setUseTemplateImage] = useState(true)
+  const [printOverride, setPrintOverride] = useState<PrintArea | null>(null)
+  const [clipToPrintArea, setClipToPrintArea] = useState(false)
 
   // 3d controls
   const [rotY, setRotY] = useState(-18)
@@ -95,12 +97,14 @@ export default function Mockup() {
 
   const baseTpl = useMemo(() => TEMPLATES.find(t => t.id === templateId)!, [templateId])
   const tpl = useMemo(() => {
-    if (templateId !== 'custom') return baseTpl
-    if (customTemplateImg) {
-      return { ...baseTpl, width: customTemplateImg.naturalWidth, height: customTemplateImg.naturalHeight, print: customPrint }
+    if (templateId === 'custom') {
+      if (customTemplateImg) {
+        return { ...baseTpl, width: customTemplateImg.naturalWidth, height: customTemplateImg.naturalHeight, print: customPrint }
+      }
+      return { ...baseTpl, print: customPrint }
     }
-    return { ...baseTpl, print: customPrint }
-  }, [baseTpl, templateId, customTemplateImg, customPrint])
+    return { ...baseTpl, print: printOverride || baseTpl.print }
+  }, [baseTpl, templateId, customTemplateImg, customPrint, printOverride])
 
   useEffect(() => { setProductColor(baseTpl.baseColor) }, [baseTpl.id, baseTpl.baseColor])
 
@@ -122,6 +126,8 @@ export default function Mockup() {
 
   // defaults per template
   useEffect(() => {
+    const t = TEMPLATES.find(x => x.id === templateId)
+    setPrintOverride(t ? { ...t.print } : null)
     if (templateId === 'mug') { setWarpMode('cylinder'); setCurve(35); setPerspective(0); setSkewX(0); setSkewY(0) }
     else if (templateId === 'card') { setWarpMode('perspective'); setPerspective(8); setCurve(0); setSkewX(0); setSkewY(0) }
     else { setWarpMode('none'); setPerspective(0); setCurve(0); setSkewX(0); setSkewY(0) }
@@ -139,7 +145,7 @@ export default function Mockup() {
   function fitDesignToPrint(image: HTMLImageElement, print: PrintArea) {
     const s = Math.min(print.w / image.naturalWidth, print.h / image.naturalHeight) * 100
     setScalePct(clamp(Math.round(s * 100) / 100, 5, 300))
-    setPosX(0); setPosY(0); setRotation(0); setOpacity(100)
+    setPosX(0); setPosY(0); setRotation(0)
   }
 
   async function onBgFile(file?: File) {
@@ -398,23 +404,40 @@ export default function Mockup() {
     }
   }
 
-  function drawDesign(ctx: CanvasRenderingContext2D, print: PrintArea) {
+  function drawDesign(ctx: CanvasRenderingContext2D, print: PrintArea, baseCtxSource?: CanvasRenderingContext2D) {
     if (!designImg) return
     const rect = getDesignRect(print)
-    ctx.save()
-    roundedRect(ctx, print.x, print.y, print.w, print.h, 10)
-    ctx.clip()
-    ctx.translate(print.x + print.w/2 + posX, print.y + print.h/2 + posY)
-    ctx.rotate((rotation * Math.PI) / 180)
+
+    // Draw the design into its own layer so realism affects only the print (no box on the shirt)
+    const layer = document.createElement('canvas')
+    layer.width = ctx.canvas.width
+    layer.height = ctx.canvas.height
+    const lctx = layer.getContext('2d')!
+
+    lctx.save()
+    if (clipToPrintArea) {
+      roundedRect(lctx, print.x, print.y, print.w, print.h, 10)
+      lctx.clip()
+    }
+    lctx.translate(print.x + print.w/2 + posX, print.y + print.h/2 + posY)
+    lctx.rotate((rotation * Math.PI) / 180)
     const sx = skewX * Math.PI / 180
     const sy = skewY * Math.PI / 180
-    ctx.transform(1, Math.tan(sy), Math.tan(sx), 1, 0, 0)
-    ctx.globalAlpha = opacity/100
+    lctx.transform(1, Math.tan(sy), Math.tan(sx), 1, 0, 0)
+    lctx.globalAlpha = opacity/100
+    lctx.globalCompositeOperation = 'source-over'
+    lctx.filter = printBlur > 0 ? `blur(${printBlur}px)` : 'none'
+    drawImageWithWarp(lctx, designImg, { x: -rect.w/2, y: -rect.h/2, w: rect.w, h: rect.h })
+    lctx.filter = 'none'
+    lctx.restore()
+
+    if (baseCtxSource) {
+      applyFabricRealismToDesignLayer(layer, baseCtxSource)
+    }
+
+    ctx.save()
     ctx.globalCompositeOperation = blendMode
-    ctx.filter = printBlur > 0 ? `blur(${printBlur}px)` : 'none'
-    // draw around center
-    drawImageWithWarp(ctx, designImg, { x: -rect.w/2, y: -rect.h/2, w: rect.w, h: rect.h })
-    ctx.filter = 'none'
+    ctx.drawImage(layer, 0, 0)
     ctx.restore()
   }
 
@@ -428,64 +451,47 @@ export default function Mockup() {
     ctx.restore()
   }
 
-  function applyFabricRealism(ctx: CanvasRenderingContext2D, print: PrintArea, baseCtxSource: CanvasRenderingContext2D, scale = 1) {
-    // Uses the already-drawn template image as luminance source to "embed" the design into fabric folds.
+  function applyFabricRealismToDesignLayer(designLayer: HTMLCanvasElement, baseCtxSource: CanvasRenderingContext2D) {
+    // Applies fabric shadows/highlights/grain ONLY where the design exists (no rectangular box).
     if (fabricShadows <= 0 && fabricHighlights <= 0 && fabricGrain <= 0) return
-    const x = Math.max(0, Math.floor(print.x * scale))
-    const y = Math.max(0, Math.floor(print.y * scale))
-    const w = Math.min(Math.floor(ctx.canvas.width - x), Math.ceil(print.w * scale))
-    const h = Math.min(Math.floor(ctx.canvas.height - y), Math.ceil(print.h * scale))
-    if (w <= 2 || h <= 2) return
+    const w = designLayer.width
+    const h = designLayer.height
+    const dctx = designLayer.getContext('2d')!
 
-    // Shadows (multiply dark folds from base image)
     if (fabricShadows > 0) {
-      ctx.save()
-      ctx.beginPath()
-      const r = 10 * scale
-      const rr = Math.min(r, (print.w*scale)/2, (print.h*scale)/2)
-      const rx = print.x * scale, ry = print.y * scale, rw = print.w * scale, rh = print.h * scale
-      ctx.moveTo(rx+rr, ry)
-      ctx.arcTo(rx+rw, ry, rx+rw, ry+rh, rr)
-      ctx.arcTo(rx+rw, ry+rh, rx, ry+rh, rr)
-      ctx.arcTo(rx, ry+rh, rx, ry, rr)
-      ctx.arcTo(rx, ry, rx+rw, ry, rr)
-      ctx.closePath()
-      ctx.clip()
-      ctx.globalAlpha = Math.min(0.9, fabricShadows / 100)
-      ctx.globalCompositeOperation = 'multiply'
-      ctx.filter = 'grayscale(100%) contrast(120%)'
-      ctx.drawImage(baseCtxSource.canvas, x, y, w, h, x, y, w, h)
-      ctx.filter = 'none'
-      ctx.restore()
+      const sh = document.createElement('canvas')
+      sh.width = w; sh.height = h
+      const sctx = sh.getContext('2d')!
+      sctx.drawImage(baseCtxSource.canvas, 0, 0, w, h)
+      sctx.globalCompositeOperation = 'destination-in'
+      sctx.drawImage(designLayer, 0, 0)
+      dctx.save()
+      dctx.globalAlpha = Math.min(0.9, fabricShadows / 100)
+      dctx.globalCompositeOperation = 'multiply'
+      dctx.filter = 'grayscale(100%) contrast(125%)'
+      dctx.drawImage(sh, 0, 0)
+      dctx.restore()
     }
 
-    // Highlights (screen light parts subtly)
     if (fabricHighlights > 0) {
-      ctx.save()
-      ctx.beginPath()
-      const r = 10 * scale
-      const rr = Math.min(r, (print.w*scale)/2, (print.h*scale)/2)
-      const rx = print.x * scale, ry = print.y * scale, rw = print.w * scale, rh = print.h * scale
-      ctx.moveTo(rx+rr, ry)
-      ctx.arcTo(rx+rw, ry, rx+rw, ry+rh, rr)
-      ctx.arcTo(rx+rw, ry+rh, rx, ry+rh, rr)
-      ctx.arcTo(rx, ry+rh, rx, ry, rr)
-      ctx.arcTo(rx, ry, rx+rw, ry, rr)
-      ctx.closePath()
-      ctx.clip()
-      ctx.globalAlpha = Math.min(0.6, fabricHighlights / 100)
-      ctx.globalCompositeOperation = 'screen'
-      ctx.filter = 'grayscale(100%) brightness(135%) contrast(110%)'
-      ctx.drawImage(baseCtxSource.canvas, x, y, w, h, x, y, w, h)
-      ctx.filter = 'none'
-      ctx.restore()
+      const hi = document.createElement('canvas')
+      hi.width = w; hi.height = h
+      const hctx = hi.getContext('2d')!
+      hctx.drawImage(baseCtxSource.canvas, 0, 0, w, h)
+      hctx.globalCompositeOperation = 'destination-in'
+      hctx.drawImage(designLayer, 0, 0)
+      dctx.save()
+      dctx.globalAlpha = Math.min(0.55, fabricHighlights / 100)
+      dctx.globalCompositeOperation = 'screen'
+      dctx.filter = 'grayscale(100%) brightness(140%) contrast(110%)'
+      dctx.drawImage(hi, 0, 0)
+      dctx.restore()
     }
 
-    // Grain/noise to reduce "sticker" look
     if (fabricGrain > 0) {
       const noise = document.createElement('canvas')
-      noise.width = Math.max(60, Math.floor(w / 3))
-      noise.height = Math.max(60, Math.floor(h / 3))
+      noise.width = Math.max(120, Math.floor(w / 4))
+      noise.height = Math.max(120, Math.floor(h / 4))
       const nctx = noise.getContext('2d')!
       const img = nctx.createImageData(noise.width, noise.height)
       for (let i = 0; i < img.data.length; i += 4) {
@@ -493,23 +499,20 @@ export default function Mockup() {
         img.data[i] = v; img.data[i+1] = v; img.data[i+2] = v; img.data[i+3] = 255
       }
       nctx.putImageData(img, 0, 0)
-      ctx.save()
-      ctx.beginPath()
-      const r = 10 * scale
-      const rr = Math.min(r, (print.w*scale)/2, (print.h*scale)/2)
-      const rx = print.x * scale, ry = print.y * scale, rw = print.w * scale, rh = print.h * scale
-      ctx.moveTo(rx+rr, ry)
-      ctx.arcTo(rx+rw, ry, rx+rw, ry+rh, rr)
-      ctx.arcTo(rx+rw, ry+rh, rx, ry+rh, rr)
-      ctx.arcTo(rx, ry+rh, rx, ry, rr)
-      ctx.arcTo(rx, ry, rx+rw, ry, rr)
-      ctx.closePath()
-      ctx.clip()
-      ctx.globalAlpha = Math.min(0.22, fabricGrain / 180)
-      ctx.globalCompositeOperation = 'soft-light'
-      ctx.drawImage(noise, x, y, w, h)
-      ctx.restore()
+      const g = document.createElement('canvas')
+      g.width = w; g.height = h
+      const gctx = g.getContext('2d')!
+      gctx.drawImage(noise, 0, 0, w, h)
+      gctx.globalCompositeOperation = 'destination-in'
+      gctx.drawImage(designLayer, 0, 0)
+      dctx.save()
+      dctx.globalAlpha = Math.min(0.2, fabricGrain / 180)
+      dctx.globalCompositeOperation = 'soft-light'
+      dctx.drawImage(g, 0, 0)
+      dctx.restore()
     }
+
+    dctx.filter = 'none'
   }
 
   function render() {
@@ -544,8 +547,7 @@ export default function Mockup() {
     const baseSnapCtx = baseSnap.getContext('2d')!
     baseSnapCtx.drawImage(c, 0, 0)
 
-    drawDesign(ctx, print)
-    applyFabricRealism(ctx, print, baseSnapCtx, 1)
+    drawDesign(ctx, print, baseSnapCtx)
 
     if (shadow > 0) {
       ctx.save()
@@ -565,7 +567,7 @@ export default function Mockup() {
     }
   }
 
-  useEffect(() => { render() }, [tpl.id, tpl.width, tpl.height, tpl.print.x, tpl.print.y, tpl.print.w, tpl.print.h, designImg, posX,posY,scalePct,rotation,opacity,blendMode,warpMode,perspective,curve,skewX,skewY,productColor,shadow,bgKind,bgColor,bgGradientA,bgGradientB,bgImage,mode,showPrintArea,customTemplateImg,useTemplateImage,builtinTemplateImg,fabricShadows,fabricHighlights,fabricGrain,printBlur]) // eslint-disable-line
+  useEffect(() => { render() }, [tpl.id, tpl.width, tpl.height, tpl.print.x, tpl.print.y, tpl.print.w, tpl.print.h, designImg, posX,posY,scalePct,rotation,opacity,blendMode,warpMode,perspective,curve,skewX,skewY,productColor,shadow,bgKind,bgColor,bgGradientA,bgGradientB,bgImage,mode,showPrintArea,customTemplateImg,useTemplateImage,builtinTemplateImg,fabricShadows,fabricHighlights,fabricGrain,printBlur,clipToPrintArea,printOverride]) // eslint-disable-line
 
   function getCanvasPoint(e: ReactPointerEvent<HTMLCanvasElement>) {
     const c = getCanvas()!
@@ -590,7 +592,12 @@ export default function Mockup() {
   }
   function onPointerUp() { if (dragRef.current) dragRef.current.dragging = false }
 
-  function resetPlacement() { setPosX(0); setPosY(0); setScalePct(100); setRotation(0); setOpacity(100); setSkewX(0); setSkewY(0); setPerspective(0); setCurve(templateId==='mug'?35:0) }
+  function resetPlacement() {
+    setPosX(0); setPosY(0); setScalePct(100); setRotation(0); setOpacity(95); setSkewX(0); setSkewY(0)
+    setPerspective(templateId==='card' ? 8 : 0)
+    setCurve(templateId==='mug' ? 35 : 0)
+    setWarpMode(templateId==='mug' ? 'cylinder' : (templateId==='card' ? 'perspective' : 'none'))
+  }
   function centerDesign() { setPosX(0); setPosY(0) }
 
   function renderToDataUrl(scale = exportScale) {
@@ -630,8 +637,7 @@ export default function Mockup() {
     const baseSnapCtx = baseSnap.getContext('2d')!
     baseSnapCtx.drawImage(out, 0, 0)
 
-    drawDesign(ctx, print)
-    applyFabricRealism(ctx, print, baseSnapCtx, scale)
+    drawDesign(ctx, print, baseSnapCtx)
 
     if (shadow > 0) {
       ctx.save()
@@ -676,11 +682,11 @@ export default function Mockup() {
             </select>
           </div>
 
-          {(templateId === 'tee' || templateId === 'oversize' || templateId === 'totebag') && (
+          {(baseTpl.imageSrc) && (
             <div className="row" style={{marginBottom:8}}>
               <label style={{display:'flex',gap:8,alignItems:'center'}}>
                 <input type="checkbox" checked={useTemplateImage} onChange={(e)=>setUseTemplateImage(e.target.checked)} />
-                Usar plantilla base (SVG)
+                Usar plantilla de imagen base (realista). Desmarca para modo vector editable.
               </label>
             </div>
           )}
@@ -770,7 +776,33 @@ export default function Mockup() {
           </div>
           <div className="field"><label>Sombra/contraste: {shadow}</label><input type="range" min={0} max={100} value={shadow} onChange={(e)=>setShadow(+e.target.value)} /></div>
           <div className="row" style={{marginBottom:8}}>
-            <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={showPrintArea} onChange={(e)=>setShowPrintArea(e.target.checked)} /> Mostrar área de impresión (solo vista previa)</label>
+            <label style={{display:'flex',gap:8,alignItems:'center'}}>
+              <input type="checkbox" checked={showPrintArea} onChange={(e)=>setShowPrintArea(e.target.checked)} />
+              Mostrar/ajustar área de impresión (guía)
+            </label>
+          </div>
+          {showPrintArea && (
+            <div className="grid2">
+              <div className="field"><label>Área X</label><input type="number" value={tpl.print.x} onChange={(e)=>{
+                const v=+e.target.value||0; if(templateId==='custom') setCustomPrint(p=>({...p,x:v})); else setPrintOverride(p=>({...(p||tpl.print),x:v}));
+              }} /></div>
+              <div className="field"><label>Área Y</label><input type="number" value={tpl.print.y} onChange={(e)=>{
+                const v=+e.target.value||0; if(templateId==='custom') setCustomPrint(p=>({...p,y:v})); else setPrintOverride(p=>({...(p||tpl.print),y:v}));
+              }} /></div>
+              <div className="field"><label>Área ancho</label><input type="number" value={tpl.print.w} onChange={(e)=>{
+                const v=+e.target.value||1; if(templateId==='custom') setCustomPrint(p=>({...p,w:v})); else setPrintOverride(p=>({...(p||tpl.print),w:v}));
+              }} /></div>
+              <div className="field"><label>Área alto</label><input type="number" value={tpl.print.h} onChange={(e)=>{
+                const v=+e.target.value||1; if(templateId==='custom') setCustomPrint(p=>({...p,h:v})); else setPrintOverride(p=>({...(p||tpl.print),h:v}));
+              }} /></div>
+              <div className="small muted" style={{gridColumn:'1/-1'}}>Canvas: {tpl.width}×{tpl.height}. Mueve estos valores hasta que el recuadro calce con la zona real de estampado.</div>
+            </div>
+          )}
+          <div className="row" style={{marginBottom:8}}>
+            <label style={{display:'flex',gap:8,alignItems:'center'}}>
+              <input type="checkbox" checked={clipToPrintArea} onChange={(e)=>setClipToPrintArea(e.target.checked)} />
+              Recortar diseño al área de impresión
+            </label>
           </div>
 
           <div className="divider" />
